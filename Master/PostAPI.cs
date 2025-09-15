@@ -1,0 +1,50 @@
+﻿using System;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Master
+{
+    public class PostAPI
+    {
+        public static string GetLocalIPAddress()
+        {
+            string localIP = "127.0.0.1";
+            var host = Dns.GetHostEntry(Dns.GetHostName());
+            foreach (var ip in host.AddressList)
+            {
+                if (ip.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    if (!ip.ToString().StartsWith("169.254"))
+                    {
+                        localIP = ip.ToString();
+                        break;
+                    }
+                }
+            }
+            return localIP;
+        }
+
+        public static async Task PostServerInfo(string ip)
+        {
+            using (HttpClient client = new HttpClient())
+            {
+                string jsonData = $"{{\"ip\": \"{ip}\", \"port\": {Config.TcpPort}}}";
+
+                var content = new StringContent(jsonData, Encoding.UTF8, "application/json");
+                try
+                {
+                    HttpResponseMessage response = await client.PostAsync(Config.ApiUrl, content);
+                    string result = await response.Content.ReadAsStringAsync();
+                    Console.WriteLine("Đã POST lên API: " + result);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("Lỗi khi POST lên API: " + ex.Message);
+                }
+            }
+        }
+    }
+}
