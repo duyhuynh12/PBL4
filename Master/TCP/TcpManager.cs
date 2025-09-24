@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using System.Threading;
 
 namespace Master
@@ -12,6 +11,7 @@ namespace Master
         private TcpListener listener;
         private Thread listenThread;
         private readonly Dictionary<string, TcpConnect> clients = new Dictionary<string, TcpConnect>();
+        private bool isRunning = false;
 
         public event Action<string, int> OnClientConnected;
         public event Action<string, int> OnClientDisconnected;
@@ -21,6 +21,7 @@ namespace Master
             string localIP = PostAPI.GetLocalIPAddress();
             listener = new TcpListener(IPAddress.Parse(localIP), port);
             listener.Start();
+            isRunning = true;
 
             listenThread = new Thread(ListenForClients);
             listenThread.IsBackground = true;
@@ -29,7 +30,7 @@ namespace Master
 
         private void ListenForClients()
         {
-            while (true)
+            while (isRunning)
             {
                 try
                 {
@@ -40,6 +41,11 @@ namespace Master
                     string key = $"{ip}:{port}";
 
                     var connection = new TcpConnect(ip, port, client);
+                    connection.OnDisconnected += (cip, cport) =>
+                    {
+                        RemoveConnection(cip, cport);
+                    };
+
                     lock (clients)
                     {
                         clients[key] = connection;
@@ -47,8 +53,14 @@ namespace Master
 
                     OnClientConnected?.Invoke(ip, port);
                 }
+                catch (SocketException)
+                {
+                    // xảy ra khi listener.Stop() => thoát vòng while
+                    break;
+                }
                 catch
                 {
+                    // lỗi bất thường khác
                     break;
                 }
             }
@@ -62,8 +74,12 @@ namespace Master
                 client.Connect(ip, port);
 
                 var connection = new TcpConnect(ip, port, client);
-                string key = $"{ip}:{port}";
+                connection.OnDisconnected += (cip, cport) =>
+                {
+                    RemoveConnection(cip, cport);
+                };
 
+                string key = $"{ip}:{port}";
                 lock (clients)
                 {
                     clients[key] = connection;
@@ -103,6 +119,9 @@ namespace Master
 
         public void Stop()
         {
+            isRunning = false;
+            listener?.Stop();
+
             lock (clients)
             {
                 foreach (var conn in clients.Values)
@@ -111,9 +130,6 @@ namespace Master
                 }
                 clients.Clear();
             }
-
-            listener?.Stop();
-            listenThread?.Abort();
         }
     }
 }

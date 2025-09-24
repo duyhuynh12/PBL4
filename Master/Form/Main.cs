@@ -5,14 +5,14 @@ using System.Windows.Forms;
 
 namespace Master
 {
-    public partial class Form1 : Form
+    public partial class Main : Form
     {
         private TcpManager tcpManager;
         private DataTable dtAgents;
         private string selectedFilePath;   // Lưu đường dẫn file được chọn
         private Tasks.TaskManager taskManager;
 
-        public Form1()
+        public Main()
         {
             InitializeComponent();
 
@@ -72,7 +72,7 @@ namespace Master
         private void btnChooseFile_Click(object sender, EventArgs e)
         {
             OpenFileDialog openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
+            openFileDialog.Filter = "All files (*.*)|*.*";
             openFileDialog.Title = "Chọn file dữ liệu";
 
             if (openFileDialog.ShowDialog() == DialogResult.OK)
