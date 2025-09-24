@@ -49,20 +49,20 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Bussiness.cs" />
-    <Compile Include="Config.cs" />
-    <Compile Include="ConnectTCP.cs" />
-    <Compile Include="Form1.cs">
+    <Compile Include="Business\Bussiness.cs" />
+    <Compile Include="API\Config.cs" />
+    <Compile Include="Business\ConnectTCP.cs" />
+    <Compile Include="Form\Form1.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Form1.Designer.cs">
+    <Compile Include="Form\Form1.Designer.cs">
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
-    <Compile Include="GetAPI.cs" />
+    <Compile Include="API\GetAPI.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="Text.cs" />
-    <EmbeddedResource Include="Form1.resx">
+    <Compile Include="Business\Text.cs" />
+    <EmbeddedResource Include="Form\Form1.resx">
       <DependentUpon>Form1.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
