@@ -50,13 +50,15 @@ namespace Agent
             {
                 txtResult.Text = $"Tong so tu: {count}";
             }));
-        }
+            }
         private void updatemostword(String word, int freq)
-        {
-            this.Invoke((Action)(() =>
             {
+            this.Invoke((Action)(() =>
+                {
                 txtResult.Text += $"  | Tu nhieu nhat: {word} ({freq} lan)";
-            }));
+                }));
+            };
+            tcpClient.Connect(serverInfo.ip, serverInfo.port);
         }
     }
 }

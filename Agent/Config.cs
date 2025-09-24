@@ -8,6 +8,5 @@ namespace Agent
 {
     public class Config
     {
-        public static string ApiUrl = "https://dfb4e67775de.ngrok-free.app/get_server/";
     }
 }

@@ -61,8 +61,8 @@ namespace Agent
 
         //Lang nghe tin nhan tu master
         private async Task ListenForMess(CancellationToken token)
-        {
-            byte[] buffer = new byte[1024];
+                {
+                    byte[] buffer = new byte[1024];
             try
             {
                 while (!token.IsCancellationRequested)
@@ -84,8 +84,8 @@ namespace Agent
                 {
                     Console.WriteLine("[Agent] loi khi nhan mess: " + ex.Message);
                 }
+                }
             }
-        }
 
         //Gui tin nhan toi master
 

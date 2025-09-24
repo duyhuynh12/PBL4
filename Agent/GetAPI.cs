@@ -14,7 +14,7 @@ namespace Agent
                 try
                 {
                     // Gọi GET request đến URL  được định nghĩa trong config.ApiUrl 
-                    HttpResponseMessage response = await client.GetAsync(Config.ApiUrl); 
+                    HttpResponseMessage response = await client.GetAsync(Config.ApiUrl);
                     response.EnsureSuccessStatusCode(); // kiểm tra StatusCode nếu mã trả về từ 200-299 thì tiếp tục 
 
                     //Lấy dữ liệu trả về response body dạng chuỗi JSON 
@@ -33,7 +33,7 @@ namespace Agent
                     Console.WriteLine("Lỗi khi GET từ API: " + ex.Message);
                     return (null, 0);
                 }
-        }
+            }
         
     }
 }
