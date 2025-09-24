@@ -39,9 +39,10 @@
             this.label1 = new System.Windows.Forms.Label();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.lbFile = new System.Windows.Forms.Label();
+            this.btnSendTask = new System.Windows.Forms.Button();
             this.btnChooseFile = new System.Windows.Forms.Button();
             this.openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
-            this.btnSendTask = new System.Windows.Forms.Button();
+            this.comboBox1 = new System.Windows.Forms.ComboBox();
             ((System.ComponentModel.ISupportInitialize)(this.dgvList)).BeginInit();
             this.groupBox1.SuspendLayout();
             this.groupBox2.SuspendLayout();
@@ -139,6 +140,7 @@
             // 
             // groupBox3
             // 
+            this.groupBox3.Controls.Add(this.comboBox1);
             this.groupBox3.Controls.Add(this.lbFile);
             this.groupBox3.Controls.Add(this.btnSendTask);
             this.groupBox3.Controls.Add(this.btnChooseFile);
@@ -159,6 +161,16 @@
             this.lbFile.TabIndex = 1;
             this.lbFile.Text = "...";
             // 
+            // btnSendTask
+            // 
+            this.btnSendTask.Location = new System.Drawing.Point(66, 143);
+            this.btnSendTask.Name = "btnSendTask";
+            this.btnSendTask.Size = new System.Drawing.Size(157, 45);
+            this.btnSendTask.TabIndex = 0;
+            this.btnSendTask.Text = "Send Task";
+            this.btnSendTask.UseVisualStyleBackColor = true;
+            this.btnSendTask.Click += new System.EventHandler(this.btnSendTask_Click);
+            // 
             // btnChooseFile
             // 
             this.btnChooseFile.Location = new System.Drawing.Point(66, 62);
@@ -173,15 +185,13 @@
             // 
             this.openFileDialog1.FileName = "openFileDialog1";
             // 
-            // btnSendTask
+            // comboBox1
             // 
-            this.btnSendTask.Location = new System.Drawing.Point(66, 143);
-            this.btnSendTask.Name = "btnSendTask";
-            this.btnSendTask.Size = new System.Drawing.Size(157, 45);
-            this.btnSendTask.TabIndex = 0;
-            this.btnSendTask.Text = "Send Task";
-            this.btnSendTask.UseVisualStyleBackColor = true;
-            this.btnSendTask.Click += new System.EventHandler(this.btnChooseFile_Click);
+            this.comboBox1.FormattingEnabled = true;
+            this.comboBox1.Location = new System.Drawing.Point(265, 152);
+            this.comboBox1.Name = "comboBox1";
+            this.comboBox1.Size = new System.Drawing.Size(288, 28);
+            this.comboBox1.TabIndex = 3;
             // 
             // Form1
             // 
@@ -220,6 +230,7 @@
         private System.Windows.Forms.Label lbFile;
         private System.Windows.Forms.Button btnChooseFile;
         private System.Windows.Forms.Button btnSendTask;
+        private System.Windows.Forms.ComboBox comboBox1;
     }
 }
 

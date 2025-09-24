@@ -57,8 +57,6 @@ namespace Agent
                 {
                 txtResult.Text += $"  | Tu nhieu nhat: {word} ({freq} lan)";
                 }));
-            };
-            tcpClient.Connect(serverInfo.ip, serverInfo.port);
+            }
         }
-    }
 }

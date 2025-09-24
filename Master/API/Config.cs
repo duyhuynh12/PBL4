@@ -9,6 +9,6 @@ namespace Master
     public class Config
     {
         public static int TcpPort = 6000;
-        public static string ApiUrl = "http://48c34d30b717.ngrok-free.app/update_server/";
+        public static string ApiUrl = "https://dfb4e67775de.ngrok-free.app/update_server/";
     }
 }
