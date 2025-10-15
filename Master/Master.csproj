@@ -51,12 +51,6 @@
     <Compile Include="Tasks\FileTask.cs" />
     <Compile Include="Tasks\TaskManager.cs" />
     <Compile Include="TCP\TcpConnect.cs" />
-    <Compile Include="Form\AddAgent.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Form\AddAgent.Designer.cs">
-      <DependentUpon>AddAgent.cs</DependentUpon>
-    </Compile>
     <Compile Include="API\PostAPI.cs" />
     <Compile Include="Form\Main.cs">
       <SubType>Form</SubType>
@@ -69,9 +63,6 @@
     <Compile Include="TCP\TcpManager.cs" />
     <EmbeddedResource Include="Form\Main.resx">
       <DependentUpon>Main.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="Form\AddAgent.resx">
-      <DependentUpon>AddAgent.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
