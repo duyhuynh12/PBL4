@@ -38,13 +38,10 @@ namespace Master
                     var endpoint = (IPEndPoint)client.Client.RemoteEndPoint;
                     string ip = endpoint.Address.ToString();
                     int port = endpoint.Port;
-                    string key = $"{ip}:{port}";
+                    string key = Key(ip, port);
 
                     var connection = new TcpConnect(ip, port, client);
-                    connection.OnDisconnected += (cip, cport) =>
-                    {
-                        RemoveConnection(cip, cport);
-                    };
+                    connection.OnDisconnected += (cip, cport) => RemoveConnection(cip, cport);
 
                     lock (clients)
                     {
@@ -66,53 +63,70 @@ namespace Master
             }
         }
 
-        public bool AddConnection(string ip, int port)
+        // ==== ĐÃ BỎ HẲN PUBLIC AddConnection ====
+        // public bool AddConnection(string ip, int port) { ... }  // <- Remove
+
+        // Thay bằng hàm private: nếu chưa có thì tự connect và thêm vào bảng
+        private bool TryGetOrCreateConnection(string ip, int port, out TcpConnect conn)
         {
+            string key = Key(ip, port);
+
+            lock (clients)
+            {
+                if (clients.TryGetValue(key, out conn))
+                    return true;
+            }
+
+            // Chưa có -> tự Connect (kết nối outbound tới (ip, port))
             try
             {
-                TcpClient client = new TcpClient();
-                client.Connect(ip, port);
+                var client = new TcpClient();
+                client.Connect(ip, port); // Blocking connect; chạy ngoài UI thread
 
                 var connection = new TcpConnect(ip, port, client);
-                connection.OnDisconnected += (cip, cport) =>
-                {
-                    RemoveConnection(cip, cport);
-                };
+                connection.OnDisconnected += (cip, cport) => RemoveConnection(cip, cport);
 
-                string key = $"{ip}:{port}";
                 lock (clients)
                 {
                     clients[key] = connection;
                 }
 
                 OnClientConnected?.Invoke(ip, port);
+                conn = connection;
                 return true;
             }
             catch
             {
+                conn = null;
                 return false;
             }
         }
 
         public void SendMessage(string ip, int port, string message)
         {
-            string key = $"{ip}:{port}";
-            if (clients.TryGetValue(key, out TcpConnect conn))
-            {
-                conn.SendMessage(message);
-            }
+            // Bây giờ SendMessage **tự đảm bảo** có kết nối
+            if (!TryGetOrCreateConnection(ip, port, out TcpConnect conn))
+                return; // hoặc ném exception/raise event báo lỗi nếu muốn
+
+            conn.SendMessage(message);
         }
 
         public void RemoveConnection(string ip, int port)
         {
-            string key = $"{ip}:{port}";
-            if (clients.TryGetValue(key, out TcpConnect conn))
+            string key = Key(ip, port);
+            TcpConnect conn = null;
+
+            lock (clients)
             {
-                conn.Disconnect();
-                lock (clients)
+                if (clients.TryGetValue(key, out conn))
                 {
                     clients.Remove(key);
                 }
+            }
+
+            if (conn != null)
+            {
+                conn.Disconnect();
                 OnClientDisconnected?.Invoke(ip, port);
             }
         }
@@ -131,5 +145,7 @@ namespace Master
                 clients.Clear();
             }
         }
+
+        private static string Key(string ip, int port) => $"{ip}:{port}";
     }
 }

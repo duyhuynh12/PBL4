@@ -36,10 +36,8 @@ namespace Master
                 while (true)
                 {
                     int bytesRead = stream.Read(buffer, 0, buffer.Length);
-                    if (bytesRead == 0) // client đóng socket
-                    {
+                    if (bytesRead == 0) // remote đóng socket
                         break;
-                    }
 
                     // (Nếu bạn muốn nhận message thì xử lý ở đây)
                     string msg = Encoding.UTF8.GetString(buffer, 0, bytesRead);
@@ -48,7 +46,7 @@ namespace Master
             }
             catch
             {
-                // Bị lỗi đọc (network drop)
+                // Bị lỗi đọc (network drop) -> coi như ngắt kết nối
             }
             finally
             {
@@ -76,11 +74,7 @@ namespace Master
 
         public void Disconnect()
         {
-            try
-            {
-                client?.Close();
-            }
-            catch { }
+            try { client?.Close(); } catch { }
         }
     }
 }

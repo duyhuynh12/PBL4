@@ -36,13 +36,32 @@ namespace Master
                 var content = new StringContent(jsonData, Encoding.UTF8, "application/json");
                 try
                 {
-                    HttpResponseMessage response = await client.PostAsync(Config.ApiUrl, content);
+                    HttpResponseMessage response = await client.PostAsync(Config.ApiUpdateServer, content);
                     string result = await response.Content.ReadAsStringAsync();
                     Console.WriteLine("Đã POST lên API: " + result);
                 }
                 catch (Exception ex)
                 {
                     Console.WriteLine("Lỗi khi POST lên API: " + ex.Message);
+                }
+            }
+        }
+
+        public static async Task PostData(int agentId, string taskJson)
+        {
+            using (HttpClient client = new HttpClient())
+            {
+                var content = new StringContent(taskJson, Encoding.UTF8, "application/json");
+
+                try
+                {
+                    HttpResponseMessage response = await client.PostAsync(Config.ApiUpdateData, content);
+                    string result = await response.Content.ReadAsStringAsync();
+                    Console.WriteLine($"Đã POST data cho agent {agentId}: " + result);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("Lỗi khi POST dữ liệu: " + ex.Message);
                 }
             }
         }

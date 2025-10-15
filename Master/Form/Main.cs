@@ -72,7 +72,7 @@ namespace Master
         private void btnChooseFile_Click(object sender, EventArgs e)
         {
             OpenFileDialog openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "All files (*.*)|*.*";
+            openFileDialog.Filter = "Text(*.*)|*.txt*";
             openFileDialog.Title = "Chọn file dữ liệu";
 
             if (openFileDialog.ShowDialog() == DialogResult.OK)
@@ -108,22 +108,6 @@ namespace Master
             {
                 MessageBox.Show("Hãy chọn một Agent để ngắt kết nối.",
                     "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        private void btnAdd_Click(object sender, EventArgs e)
-        {
-            using (var dlg = new AddAgent())
-            {
-                if (dlg.ShowDialog() == DialogResult.OK)
-                {
-                    bool ok = tcpManager.AddConnection(dlg.AgentIP, dlg.AgentPort);
-                    if (!ok)
-                    {
-                        MessageBox.Show("Không thể kết nối đến Agent!",
-                            "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                }
             }
         }
 
