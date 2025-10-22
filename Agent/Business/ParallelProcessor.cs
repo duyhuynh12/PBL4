@@ -66,17 +66,39 @@ namespace Agent
                     break;
 
                 case TaskType.MATRIX_ADD:
-                    string[] matrixStrings = fileContent.Split(new[] { "\r\n\r\n", "\n\n" }, StringSplitOptions.RemoveEmptyEntries);
-                    var matA = ParseMatrix(matrixStrings[0]);
-                    var matB = ParseMatrix(matrixStrings[1]);
-                    var resultMatAdd = AddMatrices(matA, matB);
+                    // 1. Phân tích file để lấy danh sách tất cả ma trận
+                    var matricesToAdd = ParseMultipleMatrices(fileContent);
+
+                    // 2. Kiểm tra logic (phép cộng cần đúng 2 ma trận)
+                    if (matricesToAdd.Count != 2)
+                        throw new ArgumentException("MATRIX_ADD requires exactly 2 matrices separated by a blank line.");
+
+                    // 3. Thực hiện tính toán
+                    var resultMatAdd = AddMatrices(matricesToAdd[0], matricesToAdd[1]);
                     task.Result = MatrixToString(resultMatAdd);
                     break;
 
                 case TaskType.MATRIX_TRANSPOSE:
+                    // Phép chuyển vị chỉ cần 1 ma trận
                     var matT = ParseMatrix(fileContent);
                     var resultMatT = TransposeMatrix(matT);
                     task.Result = MatrixToString(resultMatT);
+                    break;
+                case TaskType.SUM_ALL_MATRICES:
+                    // 1. Phân tích file để lấy danh sách N ma trận
+                    var matricesToSum = ParseMultipleMatrices(fileContent);
+                    if (matricesToSum.Count == 0)
+                        throw new ArgumentException("No matrices found in file.");
+
+                    // 2. Lấy ma trận đầu tiên làm gốc
+                    var totalSumMatrix = matricesToSum[0];
+
+                    // 3. Cộng dồn các ma trận còn lại
+                    for (int i = 1; i < matricesToSum.Count; i++)
+                    {
+                        totalSumMatrix = AddMatrices(totalSumMatrix, matricesToSum[i]);
+                    }
+                    task.Result = MatrixToString(totalSumMatrix);
                     break;
 
                 default:
@@ -86,6 +108,29 @@ namespace Agent
 
 
         // CÁC HÀM PHỤ TRỢ (HELPER METHODS)
+        private List<double[,]> ParseMultipleMatrices(string fileContent)
+        {
+            var matrixList = new List<double[,]>();
+
+            // Tách file thành các chuỗi ma trận,
+            // sử dụng 2 lần ngắt dòng (tương đương 1 dòng trống) làm dấu phân cách
+            string[] matrixStrings = fileContent.Split(
+                new[] { "\r\n\r\n", "\n\n" }, // Hỗ trợ cả Windows và Unix
+                StringSplitOptions.RemoveEmptyEntries
+            );
+
+            // Lặp qua từng chuỗi ma trận và dùng hàm ParseMatrix cũ
+            foreach (var matString in matrixStrings)
+            {
+                if (!string.IsNullOrWhiteSpace(matString))
+                {
+                    // Tái sử dụng hàm ParseMatrix đã có
+                    matrixList.Add(ParseMatrix(matString.Trim()));
+                }
+            }
+
+            return matrixList;
+        }
 
         private double[,] ParseMatrix(string matrixString)
         {

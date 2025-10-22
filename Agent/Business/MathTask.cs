@@ -11,7 +11,8 @@ namespace Agent
         UNKNOW,
         SUM_RANGE,
         MATRIX_ADD,
-        MATRIX_TRANSPOSE
+        MATRIX_TRANSPOSE,
+        SUM_ALL_MATRICES
     }
     public class MathTask
     {
