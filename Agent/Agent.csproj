@@ -52,6 +52,8 @@
     <Compile Include="Business\Bussiness.cs" />
     <Compile Include="API\Config.cs" />
     <Compile Include="Business\ConnectTCP.cs" />
+    <Compile Include="Business\MathTask.cs" />
+    <Compile Include="Business\ParallelProcessor.cs" />
     <Compile Include="Form\Form1.cs">
       <SubType>Form</SubType>
     </Compile>

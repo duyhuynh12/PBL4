@@ -7,7 +7,6 @@ namespace Agent
     {
         private Bussiness AgentBuss;
 
-
         public Form1()
         {
             InitializeComponent();
@@ -18,45 +17,57 @@ namespace Agent
             AgentBuss = new Bussiness();
             AgentBuss.OnLog += AddLog;
             AgentBuss.OnMasterMess += ShowMess;
-            AgentBuss.OnWordCount += updatewordcount;
-            AgentBuss.OnMostWord += updatemostword;
+            
+            AgentBuss.OnConnectionStatusChanged += UpdateConnectionStatus;
 
             var serverInfo = await GetAPI.GetServerInfo();
-            txtIP.Text = serverInfo.ip;
-            txtPort.Text=serverInfo.port.ToString();
+            if (serverInfo.ip != null)
+            {
+                txtIP.Text = serverInfo.ip;
+                txtPort.Text = serverInfo.port.ToString();
+            }
 
-            bool connected = await AgentBuss.ConnectMASTER();
+            await AgentBuss.ConnectMASTER();
+        }
 
-            status.Text = connected ? "Connected" : "Disconnected";
+        private void UpdateConnectionStatus(bool connected)
+        {
+            this.Invoke((Action)(() =>
+            {
+                status.Text = connected ? "Connected" : "Disconnected";
+                status.ForeColor = connected ? System.Drawing.Color.Green : System.Drawing.Color.Red;
+            }));
         }
 
         private void AddLog(String log)
         {
             this.Invoke((Action)(() =>
             {
-                richTextBox1.AppendText(log + Environment.NewLine);
+                if (richTextBox1.TextLength > 5000)
+                {
+                    richTextBox1.Clear();
+                }
+                richTextBox1.AppendText($"[{DateTime.Now:HH:mm:ss}] {log}{Environment.NewLine}");
+                richTextBox1.ScrollToCaret();
             }));
         }
+
         private void ShowMess(String mess)
         {
             this.Invoke((Action)(() =>
             {
+                // Hiển thị tin nhắn gốc từ Master
                 txt1.Text = mess;
-            }));
-        } 
-        private void updatewordcount(int count)
-        {
-            this.Invoke((Action)(() =>
-            {
-                txtResult.Text = $"Tong so tu: {count}";
-            }));
-            }
-        private void updatemostword(String word, int freq)
-            {
-            this.Invoke((Action)(() =>
+
+                // Phân tích tin nhắn để hiển thị kết quả
+                var parts = mess.Split('|');
+                if (parts.Length == 4 && parts[0] == "TASK")
                 {
-                txtResult.Text += $"  | Tu nhieu nhat: {word} ({freq} lan)";
-                }));
-            }
+                    txtResult.Text = $"Task ID: {parts[1]}, Type: {parts[2]}, Params: {parts[3]}";
+                }
+            }));
         }
+
+       
+    }
 }

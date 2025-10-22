@@ -17,6 +17,7 @@ namespace Agent
         public bool isConnect => tcpClient != null && tcpClient.Connected;
 
         public event Action<string> OnMessageReceived;
+        public event Action OnDisconnected;
 
         // Kết nối Master
         public async Task<bool> Connect (string ip, int port)
@@ -62,7 +63,7 @@ namespace Agent
         //Lang nghe tin nhan tu master
         private async Task ListenForMess(CancellationToken token)
                 {
-                    byte[] buffer = new byte[1024];
+                    byte[] buffer = new byte[8192];
             try
             {
                 while (!token.IsCancellationRequested)
@@ -71,14 +72,19 @@ namespace Agent
                     if (bytesRead == 0)
                     {
                         Console.WriteLine("[Agent] master da dong ket noi");
-                        Disconnect();
+                        OnDisconnected?.Invoke();
                         break;
                     }
 
                     string mess = Encoding.UTF8.GetString(buffer, 0, bytesRead);
                     OnMessageReceived?.Invoke(mess); //goi event
                 }
-            }catch (Exception ex)
+            }
+            catch (OperationCanceledException)
+            {
+                Console.WriteLine("[Agent] Listening task was canceled.");
+            }
+            catch (Exception ex)
             {
                 if (!token.IsCancellationRequested)
                 {
@@ -100,6 +106,7 @@ namespace Agent
             } catch (Exception ex)
             {
                 Console.WriteLine("[Agent] loi khi gui message: " + ex.Message);
+                OnDisconnected?.Invoke();
             }
         }
     }
