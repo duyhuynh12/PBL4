@@ -55,7 +55,7 @@ namespace Master
 
                 try
                 {
-                    HttpResponseMessage response = await client.PostAsync(Config.ApiUpdateData, content);
+                    HttpResponseMessage response = await client.PostAsync(Config.ApiUpload, content);
                     string result = await response.Content.ReadAsStringAsync();
                     Console.WriteLine($"Đã POST data cho agent {agentId}: " + result);
                 }

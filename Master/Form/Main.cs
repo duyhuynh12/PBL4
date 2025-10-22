@@ -57,11 +57,11 @@ namespace Master
                 }));
             };
 
-            // Khởi động server
-            tcpManager.Start(Config.TcpPort);
-
             // Post IP/Port lên API Django
             await PostAPI.PostServerInfo(localIP);
+
+            // Khởi động server
+            tcpManager.Start(Config.TcpPort);
         }
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
@@ -111,12 +111,11 @@ namespace Master
             }
         }
 
-        private void btnSendTask_Click(object sender, EventArgs e)
+        private async void btnSendTask_Click(object sender, EventArgs e)
         {
             try
             {
-                taskManager.Distribute(dtAgents);
-                MessageBox.Show("Đã gửi task cho các Agent.");
+               
             }
             catch (Exception ex)
             {
