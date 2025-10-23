@@ -24,6 +24,12 @@ namespace Master
 
         private async void Form1_Load(object sender, EventArgs e)
         {
+            ccbOption.Items.AddRange(new string[]
+            {
+                "Trung bình cộng",
+                "Cộng ma trận",
+            });
+            ccbOption.SelectedIndex = 0;
             string localIP = PostAPI.GetLocalIPAddress();
             txtIP.Text = localIP;
             txtPort.Text = Config.TcpPort.ToString();
@@ -115,7 +121,8 @@ namespace Master
         {
             try
             {
-               
+               string TaskType = ccbOption.SelectedItem.ToString();
+                taskManager.DistributeAsync(dtAgents, TaskType);
             }
             catch (Exception ex)
             {

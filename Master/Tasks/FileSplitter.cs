@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -8,32 +9,46 @@ namespace Master.Tasks
 {
     public static class FileSplitter
     {
-        // Chia file thành các phần bằng nhau theo số agent
-        public static List<string[]> Split(FileTask task, int numberOfParts)
+        public static List<string> SplitNumbers(string filePath, int parts)
         {
-            var result = new List<string[]>();
-            if (numberOfParts <= 0) throw new ArgumentException("Số agent phải > 0");
+            string content = File.ReadAllText(filePath).Trim();
+            var numbers = content.Split(new[] { ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(double.Parse)
+                                 .ToList();
 
-            int total = task.LineCount;
-            int chunkSize = (int)Math.Ceiling((double)total / numberOfParts);
+            int chunkSize = (int)Math.Ceiling((double)numbers.Count / parts);
+            var result = new List<string>();
 
-            for (int i = 0; i < numberOfParts; i++)
+            for (int i = 0; i < parts; i++)
             {
-                int start = i * chunkSize;
-                int end = Math.Min(start + chunkSize, total);
-
-                if (start < end)
-                {
-                    var chunk = new List<string>();
-                    for (int j = start; j < end; j++)
-                        chunk.Add(task.Lines[j]);
-                    result.Add(chunk.ToArray());
-                }
-                else
-                {
-                    result.Add(Array.Empty<string>());
-                }
+                var chunk = numbers.Skip(i * chunkSize).Take(chunkSize);
+                if (chunk.Any())
+                    result.Add(string.Join(",", chunk));
             }
+
+            return result;
+        }
+
+        // Chia file chứa nhiều ma trận (cách nhau bằng dòng trống)
+        public static List<string> SplitMatrices(string filePath, int parts)
+        {
+            string content = File.ReadAllText(filePath).Trim();
+
+            // Tách theo 2 dòng trống
+            var matrices = content.Split(new[] { "\r\n\r\n", "\n\n" }, StringSplitOptions.RemoveEmptyEntries)
+                                  .Select(m => m.Trim())
+                                  .ToList();
+
+            int chunkSize = (int)Math.Ceiling((double)matrices.Count / parts);
+            var result = new List<string>();
+
+            for (int i = 0; i < parts; i++)
+            {
+                var chunk = matrices.Skip(i * chunkSize).Take(chunkSize);
+                if (chunk.Any())
+                    result.Add(string.Join("\n\n", chunk));
+            }
+
             return result;
         }
     }

@@ -37,8 +37,6 @@
             this.label2 = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
-            this.txtKetqua = new System.Windows.Forms.TextBox();
-            this.label3 = new System.Windows.Forms.Label();
             this.ccbOption = new System.Windows.Forms.ComboBox();
             this.lbFile = new System.Windows.Forms.Label();
             this.btnSendTask = new System.Windows.Forms.Button();
@@ -130,8 +128,6 @@
             // 
             // groupBox3
             // 
-            this.groupBox3.Controls.Add(this.txtKetqua);
-            this.groupBox3.Controls.Add(this.label3);
             this.groupBox3.Controls.Add(this.ccbOption);
             this.groupBox3.Controls.Add(this.lbFile);
             this.groupBox3.Controls.Add(this.btnSendTask);
@@ -142,22 +138,6 @@
             this.groupBox3.TabIndex = 4;
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Master Control";
-            // 
-            // txtKetqua
-            // 
-            this.txtKetqua.Location = new System.Drawing.Point(240, 361);
-            this.txtKetqua.Name = "txtKetqua";
-            this.txtKetqua.Size = new System.Drawing.Size(444, 26);
-            this.txtKetqua.TabIndex = 5;
-            // 
-            // label3
-            // 
-            this.label3.AutoSize = true;
-            this.label3.Location = new System.Drawing.Point(129, 367);
-            this.label3.Name = "label3";
-            this.label3.Size = new System.Drawing.Size(72, 20);
-            this.label3.TabIndex = 4;
-            this.label3.Text = "Kết quả :";
             // 
             // ccbOption
             // 
@@ -179,7 +159,7 @@
             // 
             // btnSendTask
             // 
-            this.btnSendTask.Location = new System.Drawing.Point(66, 143);
+            this.btnSendTask.Location = new System.Drawing.Point(88, 266);
             this.btnSendTask.Name = "btnSendTask";
             this.btnSendTask.Size = new System.Drawing.Size(157, 45);
             this.btnSendTask.TabIndex = 0;
@@ -238,8 +218,6 @@
         private System.Windows.Forms.Button btnChooseFile;
         private System.Windows.Forms.Button btnSendTask;
         private System.Windows.Forms.ComboBox ccbOption;
-        private System.Windows.Forms.TextBox txtKetqua;
-        private System.Windows.Forms.Label label3;
     }
 }
 

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -62,6 +63,42 @@ namespace Master
                 catch (Exception ex)
                 {
                     Console.WriteLine("Lỗi khi POST dữ liệu: " + ex.Message);
+                }
+            }
+        }
+
+        public static async Task<string> PostFileAndGetUrl(string filePath)
+        {
+            string content = File.ReadAllText(filePath);
+
+            using (var client = new HttpClient())
+            {
+                try
+                {
+                    // Gọi API /upload (không có itemId)
+                    string apiUrl = $"{Config.ApiUpload}";
+
+                    var httpContent = new StringContent(content, Encoding.UTF8, "text/plain");
+                    var response = await client.PostAsync(apiUrl, httpContent);
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        string err = await response.Content.ReadAsStringAsync();
+                        throw new Exception($"Upload failed ({response.StatusCode}): {err}");
+                    }
+
+                    // Đọc JSON trả về
+                    string json = await response.Content.ReadAsStringAsync();
+                    dynamic data = Newtonsoft.Json.JsonConvert.DeserializeObject(json);
+
+                    string url = (string)data.url;
+                    Console.WriteLine($"✅ Upload thành công: {url}");
+                    return url;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("❌ Lỗi khi upload file: " + ex.Message);
+                    return null;
                 }
             }
         }
