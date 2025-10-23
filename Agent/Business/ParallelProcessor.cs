@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -14,6 +15,7 @@ namespace Agent
         public event Action<MathTask> OnProcessingCompleted;
         public event Action<string> OnLog;
 
+        private readonly char[] newlineChars = new[] { '\r', '\n' };
         public ParallelProcessor()
         {
             Task.Factory.StartNew(ProcessQueue, TaskCreationOptions.LongRunning);
@@ -24,7 +26,7 @@ namespace Agent
             if (task != null)
             {
                 taskQueue.Add(task);
-                OnLog?.Invoke($"Task '{task.TaskId}' of type '{task.Type}' has been queued for processing.");
+                OnLog?.Invoke($"Task '{task.Type}'has been queued for processing.");
             }
         }
 
@@ -34,91 +36,69 @@ namespace Agent
             {
                 try
                 {
-                    OnLog?.Invoke($"Processing task '{task.TaskId}'...");
+                    OnLog?.Invoke($"Processing task (File: {task.LocalFilePath})...");
                     ExecuteTask(task);
-                    OnLog?.Invoke($"Finished processing task '{task.TaskId}'. Result: {task.Result}");
+                    OnLog?.Invoke($"Finished processing task. Result: {task.Result}");
                     OnProcessingCompleted?.Invoke(task);
                 }
                 catch (Exception ex)
                 {
-                    OnLog?.Invoke($"Error processing task {task.TaskId}: {ex.Message}");
+                    OnLog?.Invoke($"Error processing task: {ex.Message}");
                     task.Result = $"Error: {ex.Message}";
                     OnProcessingCompleted?.Invoke(task);
                 }
             }
         }
+        #region Calculation and Matrix Helpers
 
-        
-        // PHẦN CẬP NHẬT CHÍNH
-        
         private void ExecuteTask(MathTask task)
         {
-            // Parameters[0] sẽ chứa toàn bộ chuỗi tham số
-            string rawParams = task.Parameters.FirstOrDefault();
-            if (rawParams == null) throw new ArgumentException("Parameters cannot be null.");
+
+            string fileContent = File.ReadAllText(task.LocalFilePath).Trim();
 
             switch (task.Type)
             {
                 case TaskType.SUM_RANGE:
-                    var rangeParams = rawParams.Split(',').Select(long.Parse).ToList();
+                    var rangeParams = fileContent.Split(',').Select(long.Parse).ToList();
                     long sum = 0;
                     for (long i = rangeParams[0]; i <= rangeParams[1]; i++) sum += i;
                     task.Result = sum;
                     break;
 
-                case TaskType.AVERAGE:
-                    var avgNumbers = rawParams.Split(',').Select(double.Parse).ToList();
-                    task.Result = avgNumbers.Average();
-                    break;
-
-                case TaskType.VECTOR_DOT_PRODUCT:
-                    var vectors = rawParams.Split('|');
-                    if (vectors.Length != 2) throw new ArgumentException("Expected two vectors separated by '|'.");
-
-                    var vec1 = ParseVector(vectors[0]);
-                    var vec2 = ParseVector(vectors[1]);
-
-                    if (vec1.Count != vec2.Count) throw new ArgumentException("Vectors must have the same dimension.");
-
-                    double dotProduct = vec1.Zip(vec2, (a, b) => a * b).Sum();
-                    task.Result = dotProduct;
-                    break;
-
-                case TaskType.STATISTICS_STD_DEV:
-                    var statNumbers = rawParams.Split(',').Select(double.Parse).ToList();
-                    if (statNumbers.Count < 2)
-                    {
-                        task.Result = 0; // Độ lệch chuẩn của 1 hoặc 0 số là 0
-                        break;
-                    }
-                    double mean = statNumbers.Average();
-                    double sumOfSquares = statNumbers.Select(val => (val - mean) * (val - mean)).Sum();
-                    // Tính độ lệch chuẩn của tập hợp (population standard deviation)
-                    double stdDev = Math.Sqrt(sumOfSquares / statNumbers.Count);
-                    task.Result = stdDev;
-                    break;
-
                 case TaskType.MATRIX_ADD:
-                    var matrices = rawParams.Split('|');
-                    if (matrices.Length != 2) throw new ArgumentException("Expected two matrices separated by '|'.");
+                    // 1. Phân tích file để lấy danh sách tất cả ma trận
+                    var matricesToAdd = ParseMultipleMatrices(fileContent);
 
-                    var matrix1 = ParseMatrix(matrices[0]);
-                    var matrix2 = ParseMatrix(matrices[1]);
+                    // 2. Kiểm tra logic (phép cộng cần đúng 2 ma trận)
+                    if (matricesToAdd.Count != 2)
+                        throw new ArgumentException("MATRIX_ADD requires exactly 2 matrices separated by a blank line.");
 
-                    if (matrix1.Count != matrix2.Count || matrix1[0].Count != matrix2[0].Count)
-                        throw new ArgumentException("Matrices must have the same dimensions for addition.");
+                    // 3. Thực hiện tính toán
+                    var resultMatAdd = AddMatrices(matricesToAdd[0], matricesToAdd[1]);
+                    task.Result = MatrixToString(resultMatAdd);
+                    break;
 
-                    var resultMatrix = new List<List<double>>();
-                    for (int i = 0; i < matrix1.Count; i++)
+                case TaskType.MATRIX_TRANSPOSE:
+                    // Phép chuyển vị chỉ cần 1 ma trận
+                    var matT = ParseMatrix(fileContent);
+                    var resultMatT = TransposeMatrix(matT);
+                    task.Result = MatrixToString(resultMatT);
+                    break;
+                case TaskType.SUM_ALL_MATRICES:
+                    // 1. Phân tích file để lấy danh sách N ma trận
+                    var matricesToSum = ParseMultipleMatrices(fileContent);
+                    if (matricesToSum.Count == 0)
+                        throw new ArgumentException("No matrices found in file.");
+
+                    // 2. Lấy ma trận đầu tiên làm gốc
+                    var totalSumMatrix = matricesToSum[0];
+
+                    // 3. Cộng dồn các ma trận còn lại
+                    for (int i = 1; i < matricesToSum.Count; i++)
                     {
-                        var newRow = new List<double>();
-                        for (int j = 0; j < matrix1[0].Count; j++)
-                        {
-                            newRow.Add(matrix1[i][j] + matrix2[i][j]);
-                        }
-                        resultMatrix.Add(newRow);
+                        totalSumMatrix = AddMatrices(totalSumMatrix, matricesToSum[i]);
                     }
-                    task.Result = MatrixToString(resultMatrix);
+                    task.Result = MatrixToString(totalSumMatrix);
                     break;
 
                 default:
@@ -126,25 +106,117 @@ namespace Agent
             }
         }
 
-        
+
         // CÁC HÀM PHỤ TRỢ (HELPER METHODS)
-       
-        private List<double> ParseVector(string vectorStr)
+        private List<double[,]> ParseMultipleMatrices(string fileContent)
         {
-            return vectorStr.Split(',').Select(double.Parse).ToList();
+            var matrixList = new List<double[,]>();
+
+            // Tách file thành các chuỗi ma trận,
+            // sử dụng 2 lần ngắt dòng (tương đương 1 dòng trống) làm dấu phân cách
+            string[] matrixStrings = fileContent.Split(
+                new[] { "\r\n\r\n", "\n\n" }, // Hỗ trợ cả Windows và Unix
+                StringSplitOptions.RemoveEmptyEntries
+            );
+
+            // Lặp qua từng chuỗi ma trận và dùng hàm ParseMatrix cũ
+            foreach (var matString in matrixStrings)
+            {
+                if (!string.IsNullOrWhiteSpace(matString))
+                {
+                    // Tái sử dụng hàm ParseMatrix đã có
+                    matrixList.Add(ParseMatrix(matString.Trim()));
+                }
+            }
+
+            return matrixList;
         }
 
-        private List<List<double>> ParseMatrix(string matrixStr)
+        private double[,] ParseMatrix(string matrixString)
         {
-            return matrixStr.Split(';')
-                            .Select(row => row.Split(',').Select(double.Parse).ToList())
-                            .ToList();
+            // Tách chuỗi thành các hàng, loại bỏ các hàng trống (nếu có)
+            var rows = matrixString.Split(newlineChars, StringSplitOptions.RemoveEmptyEntries);
+            int numRows = rows.Length;
+            if (numRows == 0) return new double[0, 0];
+
+            // Tách hàng đầu tiên để biết số cột
+            var firstRowCols = rows[0].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int numCols = firstRowCols.Length;
+
+            var matrix = new double[numRows, numCols];
+
+            // Điền hàng đầu tiên
+            for (int j = 0; j < numCols; j++)
+            {
+                matrix[0, j] = double.Parse(firstRowCols[j]);
+            }
+
+            // Điền các hàng còn lại
+            for (int i = 1; i < numRows; i++)
+            {
+                var cols = rows[i].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int j = 0; j < numCols; j++)
+                {
+                    matrix[i, j] = double.Parse(cols[j]);
+                }
+            }
+            return matrix;
         }
 
-        private string MatrixToString(List<List<double>> matrix)
+
+        private string MatrixToString(double[,] matrix)
         {
-            var rows = matrix.Select(row => string.Join(",", row));
-            return string.Join(";", rows);
+            var sb = new StringBuilder();
+            for (int i = 0; i < matrix.GetLength(0); i++)
+            {
+                for (int j = 0; j < matrix.GetLength(1); j++)
+                {
+                    sb.Append(matrix[i, j]);
+                    if (j < matrix.GetLength(1) - 1) // Nếu không phải phần tử cuối hàng
+                    {
+                        sb.Append(' '); // Thêm dấu cách
+                    }
+                }
+                if (i < matrix.GetLength(0) - 1) // Nếu không phải hàng cuối
+                {
+                    sb.Append(Environment.NewLine); // Thêm dấu ngắt dòng
+                }
+            }
+            return sb.ToString();
         }
+        private double[,] AddMatrices(double[,] A, double[,] B)
+        {
+            int rows = A.GetLength(0);
+            int cols = A.GetLength(1);
+            if (rows != B.GetLength(0) || cols != B.GetLength(1))
+                throw new ArgumentException("Matrices must have the same dimensions for addition.");
+
+            var result = new double[rows, cols];
+            for (int i = 0; i < rows; i++)
+            {
+                for (int j = 0; j < cols; j++)
+                {
+                    result[i, j] = A[i, j] + B[i, j];
+                }
+            }
+            return result;
+        }
+
+        private double[,] TransposeMatrix(double[,] matrix)
+        {
+            int rows = matrix.GetLength(0);
+            int cols = matrix.GetLength(1);
+            var result = new double[cols, rows];
+
+            for (int i = 0; i < rows; i++)
+            {
+                for (int j = 0; j < cols; j++)
+                {
+                    result[j, i] = matrix[i, j];
+                }
+            }
+            return result;
+        }
+        #endregion
     }
 }

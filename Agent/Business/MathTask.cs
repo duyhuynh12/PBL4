@@ -8,22 +8,22 @@ namespace Agent
 {
     public enum TaskType
     {
+        UNKNOW,
         SUM_RANGE,
-        AVERAGE,
-        VECTOR_DOT_PRODUCT,
-        STATISTICS_STD_DEV,
-        MATRIX_ADD
+        MATRIX_ADD,
+        MATRIX_TRANSPOSE,
+        SUM_ALL_MATRICES
     }
     public class MathTask
     {
-        public string TaskId { get; set; }
         public TaskType Type { get; set; }
-        public List<string> Parameters { get; set; }
+        public string DataUrl { get; set; }
+        public string LocalFilePath { get; set; }
         public object Result { get; set; }
 
         public MathTask()
         {
-            Parameters = new List<string>();
+           
         }
     }
 }
