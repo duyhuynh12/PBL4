@@ -71,6 +71,27 @@ namespace Agent
             {
                 OnLog?.Invoke($"Connected to master {Info.ip}:{Info.port}");
                 OnConnectionStatusChanged?.Invoke(true);
+
+                await sendmess("REGISTER");
+                _ = Task.Run(async () => {
+                    try
+                    {
+                        // Chạy vòng lặp này chừng nào kết nối TCP còn
+                        while (tcp != null && tcp.isConnect)
+                        {
+                            // Đợi 10 giây
+                            await Task.Delay(10000);
+
+                            // Gửi tín hiệu nhịp tim
+                            await sendmess("HEARTBEAT");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log nếu có lỗi (ví dụ: mất kết nối khi đang gửi)
+                        OnLog?.Invoke($"Heartbeat task stopped: {ex.Message}");
+                    }
+                });
             }
             else
             {

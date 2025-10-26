@@ -40,11 +40,19 @@ namespace Agent
                     ExecuteTask(task);
                     OnLog?.Invoke($"Finished processing task. Result: {task.Result}");
                     OnProcessingCompleted?.Invoke(task);
+                    ExecuteTask(task);
                 }
                 catch (Exception ex)
                 {
                     OnLog?.Invoke($"Error processing task: {ex.Message}");
                     task.Result = $"Error: {ex.Message}";
+                    OnProcessingCompleted?.Invoke(task);
+
+                    task.Result = $"ERROR: {ex.Message}";
+                }
+                finally
+                {
+                    // Luôn luôn gọi OnProcessingCompleted dù thành công hay thất bại
                     OnProcessingCompleted?.Invoke(task);
                 }
             }

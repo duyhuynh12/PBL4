@@ -68,6 +68,16 @@ namespace Agent
             }));
         }
 
-       
+        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (AgentBuss != null)
+            {
+                // Gửi tin nhắn thông báo rời đi
+                _ = AgentBuss.sendmess("DISCONNECT");
+
+                // Tắt kết nối
+                AgentBuss.Disconnect();
+            }
+        }
     }
 }
