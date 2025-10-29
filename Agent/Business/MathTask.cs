@@ -8,7 +8,7 @@ namespace Agent
 {
     public enum TaskType
     {
-        UNKNOW,
+        UNKNOWN,
         SUM_RANGE,
         MATRIX_ADD,
         MATRIX_TRANSPOSE,

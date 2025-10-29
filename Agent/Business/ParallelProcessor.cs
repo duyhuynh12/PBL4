@@ -39,20 +39,17 @@ namespace Agent
                     OnLog?.Invoke($"Processing task (File: {task.LocalFilePath})...");
                     ExecuteTask(task);
                     OnLog?.Invoke($"Finished processing task. Result: {task.Result}");
-                    OnProcessingCompleted?.Invoke(task);
-                    ExecuteTask(task);
                 }
                 catch (Exception ex)
                 {
                     OnLog?.Invoke($"Error processing task: {ex.Message}");
-                    task.Result = $"Error: {ex.Message}";
-                    OnProcessingCompleted?.Invoke(task);
-
+                    // Gán lỗi vào kết quả để gửi về Master
                     task.Result = $"ERROR: {ex.Message}";
                 }
                 finally
                 {
-                    // Luôn luôn gọi OnProcessingCompleted dù thành công hay thất bại
+                    // Dù thành công hay thất bại, luôn gọi event này
+                    // để Bussiness.cs gửi kết quả về Master và dọn dẹp file
                     OnProcessingCompleted?.Invoke(task);
                 }
             }

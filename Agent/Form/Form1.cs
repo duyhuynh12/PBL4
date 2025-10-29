@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Drawing;
 using System.Windows.Forms;
+using System.Diagnostics;
 
 namespace Agent
 {
@@ -16,9 +18,13 @@ namespace Agent
         {
             AgentBuss = new Bussiness();
             AgentBuss.OnLog += AddLog;
-            AgentBuss.OnMasterMess += ShowMess;
             
             AgentBuss.OnConnectionStatusChanged += UpdateConnectionStatus;
+
+            AgentBuss.OnStatusUpdate += UpdateAgentStatus;
+            AgentBuss.OnTaskReceived += UpdateTaskInfo;
+
+            UpdateAgentStatus(AgentStatus.Connecting);
 
             var serverInfo = await GetAPI.GetServerInfo();
             if (serverInfo.ip != null)
@@ -29,14 +35,65 @@ namespace Agent
 
             await AgentBuss.ConnectMASTER();
         }
-
-        private void UpdateConnectionStatus(bool connected)
+        private void UpdateTaskInfo(MathTask task)
         {
             this.Invoke((Action)(() =>
             {
-                status.Text = connected ? "Connected" : "Disconnected";
-                status.ForeColor = connected ? System.Drawing.Color.Green : System.Drawing.Color.Red;
+                if (task != null)
+                {
+                    lblTaskType.Text = $"Loại Task: {task.Type}";
+                    llblDataFile.Text = $"File dữ liệu: {task.LocalFilePath}";
+                    llblDataFile.Tag = task.LocalFilePath; // Lưu đường dẫn vào Tag để sử dụng khi click
+                    llblDataFile.Enabled = true;
+                }
+                else // Dọn dẹp thông tin khi task hoàn thành
+                {
+                    lblTaskType.Text = "Loại Task: ...";
+                    llblDataFile.Text = "File dữ liệu: ...";
+                    llblDataFile.Tag = null;
+                    llblDataFile.Enabled = false;
+                }
             }));
+        }
+        private void UpdateAgentStatus(AgentStatus status)
+        {
+            this.Invoke((Action)(() =>
+            {
+                // Cập nhật text của Label
+                lblAgentStatus.Text = status.ToString();
+
+                // Cập nhật màu sắc
+                switch (status)
+                {
+                    case AgentStatus.Idle:
+                        lblAgentStatus.ForeColor = Color.Green;
+                        pbActivity.Visible = false;
+                        break;
+                    case AgentStatus.Downloading:
+                    case AgentStatus.Processing:
+                    case AgentStatus.Registering:
+                        lblAgentStatus.ForeColor = Color.Orange;
+                        pbActivity.Visible = true; // Bật ProgressBar
+                        break;
+                    case AgentStatus.Disconnected:
+                    case AgentStatus.Reconnecting:
+                       lblAgentStatus.ForeColor = Color.Red;
+                        pbActivity.Visible = false;
+                        break;
+                    default:
+                        lblAgentStatus.ForeColor = Color.Black;
+                        pbActivity.Visible = false;
+                        break;
+                }
+            }));
+        }
+
+        private void UpdateConnectionStatus(bool connected)
+        {
+            if (!connected)
+            {
+                UpdateAgentStatus(AgentStatus.Reconnecting);
+            }
         }
 
         private void AddLog(String log)
@@ -52,21 +109,6 @@ namespace Agent
             }));
         }
 
-        private void ShowMess(String mess)
-        {
-            this.Invoke((Action)(() =>
-            {
-                // Hiển thị tin nhắn gốc từ Master
-                txt1.Text = mess;
-
-                // Phân tích tin nhắn để hiển thị kết quả
-                var parts = mess.Split('|');
-                if (parts.Length == 4 && parts[0] == "TASK")
-                {
-                    txtResult.Text = $"Task ID: {parts[1]}, Type: {parts[2]}, Params: {parts[3]}";
-                }
-            }));
-        }
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
@@ -77,6 +119,23 @@ namespace Agent
 
                 // Tắt kết nối
                 AgentBuss.Disconnect();
+            }
+        }
+
+        private void llblDataFile_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            string filePath = llblDataFile.Tag as string;
+            if (!string.IsNullOrEmpty(filePath))
+            {
+                try
+                {
+                    // Dùng Process.Start để mở file bằng ứng dụng mặc định
+                    Process.Start(filePath);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Không thể mở file: {ex.Message}", "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
     }

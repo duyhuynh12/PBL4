@@ -49,10 +49,11 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Business\AgentStatus.cs" />
     <Compile Include="Business\Bussiness.cs" />
     <Compile Include="API\Config.cs" />
     <Compile Include="Business\ConnectTCP.cs" />
-    <Compile Include="Business\DataDownloader.cs" />
+    <Compile Include="API\DataDownloader.cs" />
     <Compile Include="Business\MathTask.cs" />
     <Compile Include="Business\ParallelProcessor.cs" />
     <Compile Include="Form\Form1.cs">
