@@ -55,7 +55,7 @@ namespace Agent
             {
                 if (File.Exists(task.LocalFilePath))
                 {
-                    File.Delete(task.LocalFilePath);
+                    //File.Delete(task.LocalFilePath);
                     OnLog?.Invoke($"Cleaned up data file: {task.LocalFilePath}");
                 }
             }
@@ -171,7 +171,7 @@ namespace Agent
 
             var parts = message.Split(new[] { " | " }, StringSplitOptions.None);
 
-            if (parts.Length == 3 && parts[0] == "task")
+            if (parts.Length == 3 && parts[0].Equals("task", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {

@@ -64,10 +64,12 @@ namespace Agent
             switch (task.Type)
             {
                 case TaskType.SUM_RANGE:
-                    var rangeParams = fileContent.Split(',').Select(long.Parse).ToList();
-                    long sum = 0;
-                    for (long i = rangeParams[0]; i <= rangeParams[1]; i++) sum += i;
-                    task.Result = sum;
+                    var numbersToSum = fileContent.Split(',').Select(long.Parse).ToList();
+
+                  
+                    long totalSum = numbersToSum.Sum();
+
+                    task.Result = totalSum;
                     break;
 
                 case TaskType.MATRIX_ADD:
