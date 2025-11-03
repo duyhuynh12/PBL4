@@ -47,7 +47,6 @@ namespace Master
                         OnMessageReceived?.Invoke(cip, cport, msg);
                     };
 
-
                     connection.OnDisconnected += (cip, cport) => RemoveConnection(cip, cport);
 
                     lock (clients)

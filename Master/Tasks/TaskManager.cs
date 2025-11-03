@@ -28,7 +28,7 @@ namespace Master.Tasks
 
         // Phân chia và gửi đến các agent
 
-        public async Task DistributeAsync(DataTable dtAgents, string TaskType)
+        public async Task DistributeAsync(int agentCount, string TaskType, DataTable dtAgents)
         {
             if (currentTask == null)
             {
@@ -36,11 +36,9 @@ namespace Master.Tasks
                     "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-
-            int agentCount = dtAgents.Rows.Count;
             if (agentCount == 0)
             {
-                MessageBox.Show("Chưa có agent nào kết nối.",
+                MessageBox.Show("Chưa chọn Agent để gửi.",
                     "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
@@ -80,13 +78,11 @@ namespace Master.Tasks
 
                 // 3️⃣ Tạo chuỗi dữ liệu gửi cho Agent
                 string message = $"Task | {TaskType} | {fileUrl}";
-                // hoặc dùng JSON:
-                // string message = $"{{\"task\": \"{TaskType}\", \"url\": \"{fileUrl}\", \"index\": {i + 1}}}";
-
                 // 4️⃣ Lấy IP & Port của agent và gửi
                 string ip = dtAgents.Rows[i]["IP"].ToString();
                 int port = int.Parse(dtAgents.Rows[i]["Port"].ToString());
-
+                // 5 Gửi xong thì đánh dấu là đang chạy busy
+                dtAgents.Rows[i]["Status"] = "Busy";
                 tcpClient.SendMessage(ip, port, message);
                 Console.WriteLine($"✅ Đã gửi task {i + 1}/{agentCount} đến {ip}:{port}");
             }

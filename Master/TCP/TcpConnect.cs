@@ -56,19 +56,22 @@ namespace Master
 
         public void SendMessage(string message)
         {
-            if (client != null && client.Connected)
+            if (client == null || !client.Connected)
+                return;
+
+            try
             {
-                try
+                var stream = client.GetStream();
+                if (stream.CanWrite)
                 {
-                    var stream = client.GetStream();
                     byte[] buffer = Encoding.UTF8.GetBytes(message);
                     stream.Write(buffer, 0, buffer.Length);
                 }
-                catch
-                {
-                    Disconnect();
-                    OnDisconnected?.Invoke(IP, Port);
-                }
+            }
+            catch (Exception)
+            {
+                Disconnect();
+                OnDisconnected?.Invoke(IP, Port);
             }
         }
 

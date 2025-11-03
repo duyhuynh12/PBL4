@@ -11,6 +11,7 @@ namespace Master
         private DataTable dtAgents;
         private string selectedFilePath;   // Lưu đường dẫn file được chọn
         private Tasks.TaskManager taskManager;
+        private int sum=0;
 
         public Main()
         {
@@ -18,6 +19,7 @@ namespace Master
 
             dtAgents = new DataTable();
             dtAgents.Columns.Add("IP");
+            dtAgents.Columns.Add("Status");
             dtAgents.Columns.Add("Port");
             dgvList.DataSource = dtAgents;
         }
@@ -40,10 +42,9 @@ namespace Master
             // Sự kiện khi có client kết nối
             tcpManager.OnClientConnected += (ip, port) =>
             {
-                tcpManager.SendMessage(ip, port, "WELCOME");
                 this.Invoke((MethodInvoker)(() =>
                 {
-                    dtAgents.Rows.Add(ip, port.ToString());
+                    dtAgents.Rows.Add(ip,"Idle", port.ToString());
                 }));
             };
 
@@ -63,17 +64,9 @@ namespace Master
                 }));
             };
 
-            // 👉 Khi nhận được message từ client (agent)
-            tcpManager.OnMessageReceived += (ip, port, message) =>
+            tcpManager.OnMessageReceived += (ip, port, msg) =>
             {
-                this.Invoke((MethodInvoker)(() =>
-                {
-                    // In ra console
-                    Console.WriteLine($"[{ip}:{port}] -> {message}");
-
-                    // Nếu bạn có TextBox log, ví dụ txtConsole:
-                    // txtConsole.AppendText($"[{ip}:{port}] {message}\r\n");
-                }));
+                HandleMessage(ip, port, msg);
             };
 
             // Post IP/Port lên API Django
@@ -81,6 +74,23 @@ namespace Master
 
             // Khởi động server
             tcpManager.Start(Config.TcpPort);
+        }
+
+        private void HandleMessage(string ip, int port, string msg)
+        {
+            if(msg.Contains("|"))
+            {
+                string[] parts = msg.Split('|');
+                int temp = int.Parse(parts[1].Trim());
+                sum += temp;
+                if (InvokeRequired)
+                {
+                    BeginInvoke(new Action(() => HandleMessage(ip, port, msg)));
+                    return;
+                }
+                listBox1.Items.Add($"[{ip}:{port}] → {temp}");
+            }
+
         }
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
@@ -135,7 +145,8 @@ namespace Master
             try
             {
                string TaskType = ccbOption.SelectedItem.ToString();
-                taskManager.DistributeAsync(dtAgents, TaskType);
+                int agentCount = dgvList.SelectedRows.Count;
+                taskManager.DistributeAsync(agentCount, TaskType, dtAgents);
             }
             catch (Exception ex)
             {
