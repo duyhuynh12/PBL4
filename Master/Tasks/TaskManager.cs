@@ -48,7 +48,7 @@ namespace Master.Tasks
             List<string> chunks;
 
             // 1.Phân chia file theo loại tác vụ
-            if (TaskType == "Trung bình cộng")
+            if (TaskType == "SUM_RANGE")
             {
                 chunks = FileSplitter.SplitNumbers(currentTask.FilePath, agentCount);
             }
@@ -70,7 +70,7 @@ namespace Master.Tasks
 
                 // Upload file -> nhận URL trả về từ Django
                 string fileUrl = await PostAPI.PostFileAndGetUrl(filePath);
-                fileUrl = Config.ApiUpload + fileUrl;
+                fileUrl = Config.BaseUrl + fileUrl;
 
                 if (string.IsNullOrEmpty(fileUrl))
                 {

@@ -26,7 +26,7 @@ namespace Master
         {
             ccbOption.Items.AddRange(new string[]
             {
-                "Trung bình cộng",
+                "SUM_RANGE",
                 "Cộng ma trận",
             });
             ccbOption.SelectedIndex = 0;
@@ -60,6 +60,19 @@ namespace Master
                             break;
                         }
                     }
+                }));
+            };
+
+            // 👉 Khi nhận được message từ client (agent)
+            tcpManager.OnMessageReceived += (ip, port, message) =>
+            {
+                this.Invoke((MethodInvoker)(() =>
+                {
+                    // In ra console
+                    Console.WriteLine($"[{ip}:{port}] -> {message}");
+
+                    // Nếu bạn có TextBox log, ví dụ txtConsole:
+                    // txtConsole.AppendText($"[{ip}:{port}] {message}\r\n");
                 }));
             };
 

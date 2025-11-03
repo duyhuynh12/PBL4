@@ -11,8 +11,10 @@ namespace Master
         public int Port { get; }
         private TcpClient client;
         private Thread listenThread;
+        private bool isRunning = true;
 
         public event Action<string, int> OnDisconnected;
+        public event Action<string, int, string> OnMessageReceived;
 
         public TcpConnect(string ip, int port, TcpClient tcpClient)
         {
@@ -20,33 +22,31 @@ namespace Master
             Port = port;
             client = tcpClient;
 
-            // Bắt đầu luồng lắng nghe
-            listenThread = new Thread(ListenForDisconnect);
+            listenThread = new Thread(ListenForMessages);
             listenThread.IsBackground = true;
             listenThread.Start();
         }
 
-        private void ListenForDisconnect()
+        private void ListenForMessages()
         {
             try
             {
                 var stream = client.GetStream();
                 byte[] buffer = new byte[1024];
 
-                while (true)
+                while (isRunning)
                 {
                     int bytesRead = stream.Read(buffer, 0, buffer.Length);
                     if (bytesRead == 0) // remote đóng socket
                         break;
 
-                    // (Nếu bạn muốn nhận message thì xử lý ở đây)
                     string msg = Encoding.UTF8.GetString(buffer, 0, bytesRead);
-                    Console.WriteLine($"[{IP}:{Port}] {msg}");
+                    OnMessageReceived?.Invoke(IP, Port, msg);
                 }
             }
             catch
             {
-                // Bị lỗi đọc (network drop) -> coi như ngắt kết nối
+                // network drop hoặc đóng socket
             }
             finally
             {
@@ -74,7 +74,12 @@ namespace Master
 
         public void Disconnect()
         {
-            try { client?.Close(); } catch { }
+            try
+            {
+                isRunning = false;
+                client?.Close();
+            }
+            catch { }
         }
     }
 }

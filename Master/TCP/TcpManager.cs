@@ -15,7 +15,7 @@ namespace Master
 
         public event Action<string, int> OnClientConnected;
         public event Action<string, int> OnClientDisconnected;
-
+        public event Action<string, int, string> OnMessageReceived;
         public void Start(int port)
         {
             string localIP = PostAPI.GetLocalIPAddress();
@@ -41,6 +41,13 @@ namespace Master
                     string key = Key(ip, port);
 
                     var connection = new TcpConnect(ip, port, client);
+
+                    connection.OnMessageReceived += (cip, cport, msg) =>
+                    {
+                        OnMessageReceived?.Invoke(cip, cport, msg);
+                    };
+
+
                     connection.OnDisconnected += (cip, cport) => RemoveConnection(cip, cport);
 
                     lock (clients)
@@ -62,6 +69,8 @@ namespace Master
                 }
             }
         }
+
+        
 
         // ==== ĐÃ BỎ HẲN PUBLIC AddConnection ====
         // public bool AddConnection(string ip, int port) { ... }  // <- Remove

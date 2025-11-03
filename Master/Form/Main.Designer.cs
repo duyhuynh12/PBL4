@@ -42,6 +42,8 @@
             this.btnSendTask = new System.Windows.Forms.Button();
             this.btnChooseFile = new System.Windows.Forms.Button();
             this.openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
+            this.label3 = new System.Windows.Forms.Label();
+            this.label4 = new System.Windows.Forms.Label();
             ((System.ComponentModel.ISupportInitialize)(this.dgvList)).BeginInit();
             this.groupBox1.SuspendLayout();
             this.groupBox2.SuspendLayout();
@@ -128,6 +130,8 @@
             // 
             // groupBox3
             // 
+            this.groupBox3.Controls.Add(this.label4);
+            this.groupBox3.Controls.Add(this.label3);
             this.groupBox3.Controls.Add(this.ccbOption);
             this.groupBox3.Controls.Add(this.lbFile);
             this.groupBox3.Controls.Add(this.btnSendTask);
@@ -153,13 +157,13 @@
             this.lbFile.Font = new System.Drawing.Font("Microsoft Sans Serif", 14F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(163)));
             this.lbFile.Location = new System.Drawing.Point(243, 67);
             this.lbFile.Name = "lbFile";
-            this.lbFile.Size = new System.Drawing.Size(38, 32);
+            this.lbFile.Size = new System.Drawing.Size(46, 32);
             this.lbFile.TabIndex = 1;
-            this.lbFile.Text = "...";
+            this.lbFile.Text = "....";
             // 
             // btnSendTask
             // 
-            this.btnSendTask.Location = new System.Drawing.Point(88, 266);
+            this.btnSendTask.Location = new System.Drawing.Point(368, 215);
             this.btnSendTask.Name = "btnSendTask";
             this.btnSendTask.Size = new System.Drawing.Size(157, 45);
             this.btnSendTask.TabIndex = 0;
@@ -169,7 +173,7 @@
             // 
             // btnChooseFile
             // 
-            this.btnChooseFile.Location = new System.Drawing.Point(66, 62);
+            this.btnChooseFile.Location = new System.Drawing.Point(169, 215);
             this.btnChooseFile.Name = "btnChooseFile";
             this.btnChooseFile.Size = new System.Drawing.Size(157, 45);
             this.btnChooseFile.TabIndex = 0;
@@ -180,6 +184,24 @@
             // openFileDialog1
             // 
             this.openFileDialog1.FileName = "openFileDialog1";
+            // 
+            // label3
+            // 
+            this.label3.AutoSize = true;
+            this.label3.Location = new System.Drawing.Point(126, 75);
+            this.label3.Name = "label3";
+            this.label3.Size = new System.Drawing.Size(86, 20);
+            this.label3.TabIndex = 4;
+            this.label3.Text = "File name :";
+            // 
+            // label4
+            // 
+            this.label4.AutoSize = true;
+            this.label4.Location = new System.Drawing.Point(127, 155);
+            this.label4.Name = "label4";
+            this.label4.Size = new System.Drawing.Size(85, 20);
+            this.label4.TabIndex = 4;
+            this.label4.Text = "Task type :";
             // 
             // Main
             // 
@@ -218,6 +240,8 @@
         private System.Windows.Forms.Button btnChooseFile;
         private System.Windows.Forms.Button btnSendTask;
         private System.Windows.Forms.ComboBox ccbOption;
+        private System.Windows.Forms.Label label4;
+        private System.Windows.Forms.Label label3;
     }
 }
 

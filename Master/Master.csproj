@@ -49,6 +49,8 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Agent\AgentInfo.cs" />
+    <Compile Include="Agent\AgentStatus.cs" />
     <Compile Include="API\Config.cs" />
     <Compile Include="Tasks\FileSplitter.cs" />
     <Compile Include="Tasks\FileTask.cs" />
