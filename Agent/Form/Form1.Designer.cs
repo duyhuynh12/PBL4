@@ -34,14 +34,16 @@
             this.contextMenuStrip2 = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.txtPort = new System.Windows.Forms.TextBox();
             this.groupBox1 = new System.Windows.Forms.GroupBox();
-            this.status = new System.Windows.Forms.Label();
+            this.pbActivity = new System.Windows.Forms.ProgressBar();
+            this.lblAgentStatus = new System.Windows.Forms.Label();
             this.label3 = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.groupBox2 = new System.Windows.Forms.GroupBox();
+            this.llblDataFile = new System.Windows.Forms.LinkLabel();
+            this.lblTaskType = new System.Windows.Forms.Label();
             this.txtResult = new System.Windows.Forms.TextBox();
             this.label5 = new System.Windows.Forms.Label();
-            this.txt1 = new System.Windows.Forms.TextBox();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.richTextBox1 = new System.Windows.Forms.RichTextBox();
             this.groupBox1.SuspendLayout();
@@ -81,7 +83,8 @@
             // 
             // groupBox1
             // 
-            this.groupBox1.Controls.Add(this.status);
+            this.groupBox1.Controls.Add(this.pbActivity);
+            this.groupBox1.Controls.Add(this.lblAgentStatus);
             this.groupBox1.Controls.Add(this.label3);
             this.groupBox1.Controls.Add(this.label2);
             this.groupBox1.Controls.Add(this.label1);
@@ -91,20 +94,29 @@
             this.groupBox1.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.groupBox1.Name = "groupBox1";
             this.groupBox1.Padding = new System.Windows.Forms.Padding(3, 2, 3, 2);
-            this.groupBox1.Size = new System.Drawing.Size(541, 139);
+            this.groupBox1.Size = new System.Drawing.Size(648, 163);
             this.groupBox1.TabIndex = 2;
             this.groupBox1.TabStop = false;
-            this.groupBox1.Text = "Kết nối tới Master";
+            this.groupBox1.Text = "Bảng điều khiển Trạng thái";
             // 
-            // status
+            // pbActivity
             // 
-            this.status.AutoSize = true;
-            this.status.Font = new System.Drawing.Font("Microsoft Sans Serif", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.status.Location = new System.Drawing.Point(90, 101);
-            this.status.Name = "status";
-            this.status.Size = new System.Drawing.Size(20, 18);
-            this.status.TabIndex = 3;
-            this.status.Text = "...";
+            this.pbActivity.Location = new System.Drawing.Point(26, 124);
+            this.pbActivity.Name = "pbActivity";
+            this.pbActivity.Size = new System.Drawing.Size(273, 23);
+            this.pbActivity.Style = System.Windows.Forms.ProgressBarStyle.Marquee;
+            this.pbActivity.TabIndex = 4;
+            this.pbActivity.Visible = false;
+            // 
+            // lblAgentStatus
+            // 
+            this.lblAgentStatus.AutoSize = true;
+            this.lblAgentStatus.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F);
+            this.lblAgentStatus.Location = new System.Drawing.Point(90, 101);
+            this.lblAgentStatus.Name = "lblAgentStatus";
+            this.lblAgentStatus.Size = new System.Drawing.Size(21, 20);
+            this.lblAgentStatus.TabIndex = 3;
+            this.lblAgentStatus.Text = "...";
             // 
             // label3
             // 
@@ -138,15 +150,38 @@
             // 
             // groupBox2
             // 
+            this.groupBox2.Controls.Add(this.llblDataFile);
+            this.groupBox2.Controls.Add(this.lblTaskType);
             this.groupBox2.Controls.Add(this.txtResult);
             this.groupBox2.Controls.Add(this.label5);
-            this.groupBox2.Controls.Add(this.txt1);
-            this.groupBox2.Location = new System.Drawing.Point(12, 154);
+            this.groupBox2.Location = new System.Drawing.Point(12, 202);
             this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Size = new System.Drawing.Size(541, 232);
+            this.groupBox2.Size = new System.Drawing.Size(648, 86);
             this.groupBox2.TabIndex = 3;
             this.groupBox2.TabStop = false;
-            this.groupBox2.Text = "Text from Master";
+            this.groupBox2.Text = "Thông tin tác vụ hiện tại";
+            // 
+            // llblDataFile
+            // 
+            this.llblDataFile.AutoSize = true;
+            this.llblDataFile.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F);
+            this.llblDataFile.Location = new System.Drawing.Point(14, 42);
+            this.llblDataFile.Name = "llblDataFile";
+            this.llblDataFile.Size = new System.Drawing.Size(73, 20);
+            this.llblDataFile.TabIndex = 4;
+            this.llblDataFile.TabStop = true;
+            this.llblDataFile.Text = "File data";
+            this.llblDataFile.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.llblDataFile_LinkClicked);
+            // 
+            // lblTaskType
+            // 
+            this.lblTaskType.AutoSize = true;
+            this.lblTaskType.Font = new System.Drawing.Font("Microsoft Sans Serif", 10F);
+            this.lblTaskType.Location = new System.Drawing.Point(11, 22);
+            this.lblTaskType.Name = "lblTaskType";
+            this.lblTaskType.Size = new System.Drawing.Size(86, 20);
+            this.lblTaskType.TabIndex = 3;
+            this.lblTaskType.Text = "Task type:";
             // 
             // txtResult
             // 
@@ -166,21 +201,12 @@
             this.label5.TabIndex = 1;
             this.label5.Text = "Result:";
             // 
-            // txt1
-            // 
-            this.txt1.Location = new System.Drawing.Point(7, 22);
-            this.txt1.Multiline = true;
-            this.txt1.Name = "txt1";
-            this.txt1.ReadOnly = true;
-            this.txt1.Size = new System.Drawing.Size(528, 165);
-            this.txt1.TabIndex = 0;
-            // 
             // groupBox3
             // 
             this.groupBox3.Controls.Add(this.richTextBox1);
-            this.groupBox3.Location = new System.Drawing.Point(12, 393);
+            this.groupBox3.Location = new System.Drawing.Point(12, 294);
             this.groupBox3.Name = "groupBox3";
-            this.groupBox3.Size = new System.Drawing.Size(541, 111);
+            this.groupBox3.Size = new System.Drawing.Size(541, 191);
             this.groupBox3.TabIndex = 4;
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Log";
@@ -190,7 +216,7 @@
             this.richTextBox1.Location = new System.Drawing.Point(7, 22);
             this.richTextBox1.Name = "richTextBox1";
             this.richTextBox1.ReadOnly = true;
-            this.richTextBox1.Size = new System.Drawing.Size(528, 83);
+            this.richTextBox1.Size = new System.Drawing.Size(641, 163);
             this.richTextBox1.TabIndex = 0;
             this.richTextBox1.Text = "";
             // 
@@ -198,7 +224,7 @@
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(565, 516);
+            this.ClientSize = new System.Drawing.Size(672, 516);
             this.Controls.Add(this.groupBox3);
             this.Controls.Add(this.groupBox2);
             this.Controls.Add(this.groupBox1);
@@ -225,14 +251,16 @@
         private System.Windows.Forms.GroupBox groupBox1;
         private System.Windows.Forms.Label label2;
         private System.Windows.Forms.Label label1;
-        private System.Windows.Forms.Label status;
+        private System.Windows.Forms.Label lblAgentStatus;
         private System.Windows.Forms.Label label3;
         private System.Windows.Forms.GroupBox groupBox2;
         private System.Windows.Forms.TextBox txtResult;
         private System.Windows.Forms.Label label5;
-        private System.Windows.Forms.TextBox txt1;
         private System.Windows.Forms.GroupBox groupBox3;
         private System.Windows.Forms.RichTextBox richTextBox1;
+        private System.Windows.Forms.ProgressBar pbActivity;
+        private System.Windows.Forms.LinkLabel llblDataFile;
+        private System.Windows.Forms.Label lblTaskType;
     }
 }
 
