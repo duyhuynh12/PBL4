@@ -51,21 +51,18 @@ namespace Agent
             OnStatusUpdate?.Invoke(AgentStatus.Idle); // Chuyển về trạng thái rảnh
 
             // Xóa file tạm
-            try
-            {
-                if (File.Exists(task.LocalFilePath))
-                {
-                    //File.Delete(task.LocalFilePath);
-                    OnLog?.Invoke($"Cleaned up data file: {task.LocalFilePath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                OnLog?.Invoke($"Error cleaning up file {task.LocalFilePath}: {ex.Message}");
-            }
-            _ = sendmess(resultMessage);
-            OnLog?.Invoke($"Sent result to Master.");
-            OnStatusUpdate?.Invoke(AgentStatus.Idle);
+            //try
+            //{
+            //    if (File.Exists(task.LocalFilePath))
+            //    {
+            //        //File.Delete(task.LocalFilePath);
+            //        OnLog?.Invoke($"Cleaned up data file: {task.LocalFilePath}");
+            //    }
+            //}
+            //catch (Exception ex)
+            //{
+            //    OnLog?.Invoke($"Error cleaning up file {task.LocalFilePath}: {ex.Message}");
+            //}
         }
 
         public async Task<bool> ConnectMASTER()
@@ -140,7 +137,7 @@ namespace Agent
         {
             OnLog?.Invoke("Connection to Master lost.");
             OnConnectionStatusChanged?.Invoke(false);
-         
+            _ = Reconnect();
         }
 
         public void Disconnect()
