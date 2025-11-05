@@ -12,7 +12,6 @@ namespace Agent
         private ParallelProcessor processor;
         private readonly DataDownloader downloader;
 
-        private const string TASK_DATA_FILENAME = "current_task_data.dat";
 
         public event Action<string> OnLog;
         public event Action<MathTask> OnTaskReceived;
@@ -191,7 +190,10 @@ namespace Agent
                     _ = Task.Run(async () =>
                     {
                         OnStatusUpdate?.Invoke(AgentStatus.Downloading); // Cập nhật GUI
-                        string localPath = await downloader.DownloadDataFileAsync(task.DataUrl, TASK_DATA_FILENAME);
+
+                        string uniqueFilename = $"{DateTime.Now:yyyyMMdd_HHmmss}_{taskTypeStr}.dat";
+
+                        string localPath = await downloader.DownloadDataFileAsync(task.DataUrl, uniqueFilename);
 
                         if (!string.IsNullOrEmpty(localPath))
                         {
