@@ -50,9 +50,14 @@ namespace Master.Tasks
             {
                 chunks = FileSplitter.SplitNumbers(currentTask.FilePath, agentCount);
             }
-            else if (TaskType == "Cộng ma trận")
+            else if (TaskType == "SUM_ALL_MATRICES")
             {
                 chunks = FileSplitter.SplitMatrices(currentTask.FilePath, agentCount);
+            }
+            else if (TaskType == "AVERAGE_RANGE")
+            {
+                chunks = FileSplitter.SplitNumbers(currentTask.FilePath, agentCount);
+                TaskType = "SUM_RANGE"; // Gửi SUM_RANGE cho agent, sau đó master sẽ chia trung bình
             }
             else
             {

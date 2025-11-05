@@ -1,12 +1,15 @@
 ﻿using System;
 using System.Data;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
+using Master.Agent;
 
 namespace Master
 {
     public partial class Main : Form
     {
+        private AgentInfo agentInfo;
         private TcpManager tcpManager;
         private DataTable dtAgents;
         private string selectedFilePath;   // Lưu đường dẫn file được chọn
@@ -29,7 +32,8 @@ namespace Master
             ccbOption.Items.AddRange(new string[]
             {
                 "SUM_RANGE",
-                "Cộng ma trận",
+                "AVERAGE_RANGE",
+                " SUM_ALL_MATRICES",
             });
             ccbOption.SelectedIndex = 0;
             string localIP = PostAPI.GetLocalIPAddress();
@@ -45,6 +49,9 @@ namespace Master
                 this.Invoke((MethodInvoker)(() =>
                 {
                     dtAgents.Rows.Add(ip,"Idle", port.ToString());
+                    agentInfo = new AgentInfo(ip, port,DateTime.Now);
+                    AgentManager.AddAgent(agentInfo);
+
                 }));
             };
 
@@ -144,9 +151,18 @@ namespace Master
         {
             try
             {
-               string TaskType = ccbOption.SelectedItem.ToString();
-                int agentCount = dgvList.SelectedRows.Count;
-                taskManager.DistributeAsync(agentCount, TaskType, dtAgents);
+                string TaskType = ccbOption.SelectedItem.ToString();
+
+                // lọc ra các agent đang Idle
+                DataTable idleAgents = dtAgents.Clone(); // tạo cấu trúc bảng mới
+                foreach (DataRow row in dtAgents.Rows)
+                {
+                    if (row["Status"].ToString() == "Idle")
+                        idleAgents.ImportRow(row);
+                }
+
+                int agentCount = idleAgents.Rows.Count;
+                await taskManager.DistributeAsync(agentCount, TaskType, idleAgents);
             }
             catch (Exception ex)
             {

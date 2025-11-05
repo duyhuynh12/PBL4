@@ -9,7 +9,7 @@ namespace Master
     public static class Config
     {
         // ✅ Link gốc (chung)
-        public static string BaseUrl = "https://cec569562170.ngrok-free.app";
+        public static string BaseUrl = "https://c1153f09aeb7.ngrok-free.app";
 
         // ✅ Các endpoint nối thêm
         public static string ApiUpdateServer => $"{BaseUrl}/update_server";

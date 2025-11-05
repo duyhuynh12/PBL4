@@ -1,0 +1,2 @@
+﻿Tạo thêm các đầu vào Taks, từ dữ liệu nhỏ tới lớn;
+Khi chạy liên tục nhiều task;

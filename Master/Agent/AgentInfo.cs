@@ -3,9 +3,9 @@ using Master.Agent;
 
 public class AgentInfo
 {
-    private string Ip;
-    private int Port;
-    private AgentStatus agentStatus;
+    public string Ip;
+    public int Port;
+    public AgentStatus agentStatus;
     private DateTime lastHeartbeat;
 
     public AgentInfo(string ip, int port, DateTime lastheartbeat, AgentStatus agentstatus = AgentStatus.Idle )
@@ -20,4 +20,5 @@ public class AgentInfo
     {
         return $"{Ip}:{Port}";
     }
+
 }
