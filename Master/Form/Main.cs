@@ -12,7 +12,7 @@ namespace Master
 {
     public partial class Main : Form
     {
-        // *** SỬ DỤNG KIẾN TRÚC MỚI ***
+        
         private TcpManager tcpManager;
         private AgentManager agentManager; // <-- Nguồn dữ liệu chính
         private TaskManager taskManager;
@@ -60,12 +60,12 @@ namespace Master
             await PostAPI.PostServerInfo(localIP);
             tcpManager.Start(Config.TcpPort);
 
-            // *** KHỞI ĐỘNG CÁC VÒNG LẶP NỀN ***
+           
             _ = Task.Run(CheckForDeadAgentsLoop); // Vòng lặp kiểm tra Agent chết
             _ = Task.Run(TaskAssignmentLoop);   // Vòng lặp giao task
         }
 
-        // *** VÒNG LẶP 1: TỰ ĐỘNG GIAO TASK KHI CÓ AGENT RẢNH ***
+        
         private async Task TaskAssignmentLoop()
         {
             while (true)
@@ -91,7 +91,7 @@ namespace Master
             }
         }
 
-        // *** VÒNG LẶP 2: KIỂM TRA AGENT CHẾT ***
+    
         private async Task CheckForDeadAgentsLoop()
         {
             while (true)
@@ -114,7 +114,7 @@ namespace Master
             }
         }
 
-        // *** HÀM MỚI: CẬP NHẬT GUI TỪ AGENTMANAGER ***
+        
         private void RefreshAgentGrid()
         {
             if (InvokeRequired)
@@ -131,7 +131,7 @@ namespace Master
             }
         }
 
-        // *** CÁC HÀM XỬ LÝ SỰ KIỆN ĐÃ CẬP NHẬT ***
+        
 
         private void HandleClientConnected(string ip, int port)
         {
@@ -200,8 +200,7 @@ namespace Master
                         agent.CompleteTask();
                         RefreshAgentGrid();
 
-                        // (Tạm thời bỏ logic đếm ngược để vòng lặp tự động xử lý)
-                        // Chúng ta cần một logic mới để biết khi nào *toàn bộ* batch task hoàn thành
+                    
                     }
                     break;
 

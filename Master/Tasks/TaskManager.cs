@@ -14,7 +14,7 @@ namespace Master.Tasks
         private FileTask currentFile;
         private readonly TcpManager tcpClient;
 
-        // *** HÀNG ĐỢI TASK (QUEUE) ***
+    
         private readonly Queue<MasterTask> pendingTasks = new Queue<MasterTask>();
         private readonly List<MasterTask> inProgressTasks = new List<MasterTask>();
 
@@ -30,7 +30,7 @@ namespace Master.Tasks
             currentFile = new FileTask(path);
         }
 
-        // *** SỬA LẠI HÀM NÀY: CHIA TASK VÀ ĐƯA VÀO HÀNG ĐỢI ***
+   
         public void SplitAndQueueTasks(int agentCount, string taskType)
         {
             if (currentFile == null)
@@ -77,7 +77,7 @@ namespace Master.Tasks
             Console.WriteLine($"Đã chia file thành {pendingTasks.Count} task con.");
         }
 
-        // *** HÀM MỚI: GÁN TASK CHO AGENT (SẼ ĐƯỢC GỌI BỞI MAIN) ***
+     
         public async Task TryAssignTask(AgentInfo agent)
         {
             MasterTask taskToAssign = null;
