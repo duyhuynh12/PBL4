@@ -4,27 +4,39 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using Master.Agent;
+using Master.Tasks; 
+using System.Threading.Tasks;
+using System.Collections.Generic;
 
 namespace Master
 {
     public partial class Main : Form
     {
-        private AgentInfo agentInfo;
+        // *** SỬ DỤNG KIẾN TRÚC MỚI ***
         private TcpManager tcpManager;
-        private DataTable dtAgents;
-        private string selectedFilePath;   // Lưu đường dẫn file được chọn
-        private Tasks.TaskManager taskManager;
-        private int sum=0;
+        private AgentManager agentManager; // <-- Nguồn dữ liệu chính
+        private TaskManager taskManager;
+
+        private DataTable dtAgents; // <-- Chỉ dùng để hiển thị (View)
+        private string selectedFilePath;
+        private int sum = 0;
+        private string currentSentTaskType = "";
 
         public Main()
         {
             InitializeComponent();
 
+            // Khởi tạo DataTable (View)
             dtAgents = new DataTable();
             dtAgents.Columns.Add("IP");
             dtAgents.Columns.Add("Status");
             dtAgents.Columns.Add("Port");
             dgvList.DataSource = dtAgents;
+
+            // Khởi tạo các Manager (Logic)
+            tcpManager = new TcpManager();
+            agentManager = new AgentManager();
+            taskManager = new TaskManager(tcpManager);
         }
 
         private async void Form1_Load(object sender, EventArgs e)
@@ -33,71 +45,175 @@ namespace Master
             {
                 "SUM_RANGE",
                 "AVERAGE_RANGE",
-                " SUM_ALL_MATRICES",
+                "SUM_ALL_MATRICES",
             });
             ccbOption.SelectedIndex = 0;
             string localIP = PostAPI.GetLocalIPAddress();
             txtIP.Text = localIP;
             txtPort.Text = Config.TcpPort.ToString();
 
-            tcpManager = new TcpManager();  
-            taskManager = new Tasks.TaskManager(tcpManager);
+            // Đăng ký các sự kiện
+            tcpManager.OnClientConnected += HandleClientConnected;
+            tcpManager.OnClientDisconnected += HandleClientDisconnected;
+            tcpManager.OnMessageReceived += HandleMessage;
 
-            // Sự kiện khi có client kết nối
-            tcpManager.OnClientConnected += (ip, port) =>
-            {
-                this.Invoke((MethodInvoker)(() =>
-                {
-                    dtAgents.Rows.Add(ip,"Idle", port.ToString());
-                    agentInfo = new AgentInfo(ip, port,DateTime.Now);
-                    AgentManager.AddAgent(agentInfo);
-
-                }));
-            };
-
-            // Sự kiện khi client ngắt kết nối
-            tcpManager.OnClientDisconnected += (ip, port) =>
-            {
-                this.Invoke((MethodInvoker)(() =>
-                {
-                    foreach (DataRow row in dtAgents.Rows)
-                    {
-                        if (row["IP"].ToString() == ip && row["Port"].ToString() == port.ToString())
-                        {
-                            dtAgents.Rows.Remove(row);
-                            break;
-                        }
-                    }
-                }));
-            };
-
-            tcpManager.OnMessageReceived += (ip, port, msg) =>
-            {
-                HandleMessage(ip, port, msg);
-            };
-
-            // Post IP/Port lên API Django
             await PostAPI.PostServerInfo(localIP);
-
-            // Khởi động server
             tcpManager.Start(Config.TcpPort);
+
+            // *** KHỞI ĐỘNG CÁC VÒNG LẶP NỀN ***
+            _ = Task.Run(CheckForDeadAgentsLoop); // Vòng lặp kiểm tra Agent chết
+            _ = Task.Run(TaskAssignmentLoop);   // Vòng lặp giao task
+        }
+
+        // *** VÒNG LẶP 1: TỰ ĐỘNG GIAO TASK KHI CÓ AGENT RẢNH ***
+        private async Task TaskAssignmentLoop()
+        {
+            while (true)
+            {
+                try
+                {
+                    var idleAgent = agentManager.GetIdleAgent();
+                    if (idleAgent != null)
+                    {
+                        // Nếu có agent rảnh, thử gán task
+                        await taskManager.TryAssignTask(idleAgent);
+
+                        // Nếu gán xong, cập nhật GUI
+                        if (idleAgent.Status == AgentStatus.Busy)
+                            this.Invoke((MethodInvoker)RefreshAgentGrid);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Lỗi vòng lặp gán task: {ex.Message}");
+                }
+                await Task.Delay(1000); // Kiểm tra mỗi giây
+            }
+        }
+
+        // *** VÒNG LẶP 2: KIỂM TRA AGENT CHẾT ***
+        private async Task CheckForDeadAgentsLoop()
+        {
+            while (true)
+            {
+                await Task.Delay(15000); // Kiểm tra mỗi 15 giây
+                try
+                {
+                    var tasksToReassign = agentManager.FindAndKillDeadAgents(30); // 30s là chết
+
+                    if (tasksToReassign.Any())
+                    {
+                        taskManager.RequeueTasks(tasksToReassign);
+                        this.Invoke((MethodInvoker)RefreshAgentGrid);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Lỗi vòng lặp kiểm tra Agent chết: {ex.Message}");
+                }
+            }
+        }
+
+        // *** HÀM MỚI: CẬP NHẬT GUI TỪ AGENTMANAGER ***
+        private void RefreshAgentGrid()
+        {
+            if (InvokeRequired)
+            {
+                Invoke(new Action(RefreshAgentGrid));
+                return;
+            }
+
+            dtAgents.Rows.Clear();
+            var agents = agentManager.GetAllAgents();
+            foreach (var agent in agents)
+            {
+                dtAgents.Rows.Add(agent.Ip, agent.Status.ToString(), agent.Port.ToString());
+            }
+        }
+
+        // *** CÁC HÀM XỬ LÝ SỰ KIỆN ĐÃ CẬP NHẬT ***
+
+        private void HandleClientConnected(string ip, int port)
+        {
+            Console.WriteLine($"CONNECTED: {ip}:{port}");
+            // (Không làm gì ở đây, đợi Agent gửi REGISTER)
+        }
+
+        private void HandleClientDisconnected(string ip, int port)
+        {
+            Console.WriteLine($"DISCONNECTED: {ip}:{port}");
+            var agent = agentManager.RemoveAgent(ip, port);
+            if (agent != null && agent.CurrentTask != null)
+            {
+                // Nếu Agent bị ngắt kết nối đột ngột khi đang làm task
+                taskManager.RequeueTasks(new List<MasterTask> { agent.CurrentTask });
+            }
+            this.Invoke((MethodInvoker)RefreshAgentGrid);
         }
 
         private void HandleMessage(string ip, int port, string msg)
         {
-            if(msg.Contains("|"))
+            if (InvokeRequired)
             {
-                string[] parts = msg.Split('|');
-                int temp = int.Parse(parts[1].Trim());
-                sum += temp;
-                if (InvokeRequired)
-                {
-                    BeginInvoke(new Action(() => HandleMessage(ip, port, msg)));
-                    return;
-                }
-                listBox1.Items.Add($"[{ip}:{port}] → {temp}");
+                BeginInvoke(new Action(() => HandleMessage(ip, port, msg)));
+                return;
             }
 
+            string[] parts = msg.Split(new[] { '|' }, 2);
+            string command = parts[0].Trim();
+            var agent = agentManager.GetAgent(ip, port);
+
+            switch (command.ToUpper())
+            {
+                case "REGISTER":
+                    listBox1.Items.Add($"[{ip}:{port}] -> Gửi REGISTER.");
+                    agentManager.AddAgent(ip, port);
+                    RefreshAgentGrid();
+                    break;
+
+                case "HEARTBEAT":
+                    agentManager.UpdateHeartbeat(ip, port);
+                    break;
+
+                case "RESULT":
+                    if (parts.Length > 1 && agent != null && agent.Status == AgentStatus.Busy)
+                    {
+                        string resultValue = parts[1].Trim();
+                        int temp = 0;
+
+                        // Xử lý nếu kết quả là lỗi
+                        if (resultValue.StartsWith("ERROR:"))
+                        {
+                            listBox1.Items.Add($"[{ip}:{port}] -> LỖI: {resultValue}");
+                            // Gán lại task
+                            taskManager.RequeueTasks(new List<MasterTask> { agent.CurrentTask });
+                        }
+                        else
+                        {
+                            // Xử lý kết quả thành công
+                            int.TryParse(resultValue, out temp);
+                            sum += temp;
+                            listBox1.Items.Add($"[{ip}:{port}] → {resultValue}");
+                        }
+
+                        // Set Agent về Idle
+                        agent.CompleteTask();
+                        RefreshAgentGrid();
+
+                        // (Tạm thời bỏ logic đếm ngược để vòng lặp tự động xử lý)
+                        // Chúng ta cần một logic mới để biết khi nào *toàn bộ* batch task hoàn thành
+                    }
+                    break;
+
+                case "DISCONNECT":
+                    listBox1.Items.Add($"[{ip}:{port}] -> Gửi DISCONNECT.");
+                    HandleClientDisconnected(ip, port);
+                    break;
+
+                default:
+                    listBox1.Items.Add($"[{ip}:{port}] -> Tin nhắn lạ: {msg}");
+                    break;
+            }
         }
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
@@ -115,8 +231,6 @@ namespace Master
             {
                 selectedFilePath = openFileDialog.FileName;
                 lbFile.Text = Path.GetFileName(selectedFilePath);
-
-                // Load file vào TaskManager
                 taskManager.LoadFile(selectedFilePath);
             }
         }
@@ -127,47 +241,44 @@ namespace Master
             {
                 string ip = dgvList.SelectedRows[0].Cells["IP"].Value.ToString();
                 int port = int.Parse(dgvList.SelectedRows[0].Cells["Port"].Value.ToString());
-
-                tcpManager.RemoveConnection(ip, port);
-
-                // Xóa luôn khỏi DataTable
-                foreach (DataRow row in dtAgents.Rows)
-                {
-                    if (row["IP"].ToString() == ip && row["Port"].ToString() == port.ToString())
-                    {
-                        dtAgents.Rows.Remove(row);
-                        break;
-                    }
-                }
+                tcpManager.RemoveConnection(ip, port); // TcpManager sẽ tự gọi HandleClientDisconnected
             }
             else
             {
-                MessageBox.Show("Hãy chọn một Agent để ngắt kết nối.",
-                    "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Hãy chọn một Agent để ngắt kết nối.");
             }
         }
 
-        private async void btnSendTask_Click(object sender, EventArgs e)
+        private void btnSendTask_Click(object sender, EventArgs e)
         {
             try
             {
-                string TaskType = ccbOption.SelectedItem.ToString();
+                string TaskType = ccbOption.SelectedItem.ToString().Trim();
+                int agentCount = agentManager.GetAllAgents().Count(a => a.Status != AgentStatus.Dead);
 
-                // lọc ra các agent đang Idle
-                DataTable idleAgents = dtAgents.Clone(); // tạo cấu trúc bảng mới
-                foreach (DataRow row in dtAgents.Rows)
+                if (agentCount == 0)
                 {
-                    if (row["Status"].ToString() == "Idle")
-                        idleAgents.ImportRow(row);
+                    MessageBox.Show("Không có Agent nào (sống) để nhận task.");
+                    return;
                 }
 
-                int agentCount = idleAgents.Rows.Count;
-                await taskManager.DistributeAsync(agentCount, TaskType, idleAgents);
+                // 1. Reset/Xóa
+                sum = 0;
+                listBox1.Items.Clear();
+                listBox1.Items.Add($"Bắt đầu chia task '{TaskType}' cho {agentCount} agent...");
+
+                // 2. "Nhớ" task
+                currentSentTaskType = TaskType;
+
+                // 3. Chia task và đưa vào hàng đợi (Queue)
+                taskManager.SplitAndQueueTasks(agentCount, TaskType);
+
+                listBox1.Items.Add($"Đã chia thành công. Chờ Agent rảnh để giao...");
+                // Vòng lặp TaskAssignmentLoop sẽ tự động nhận và giao việc
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Lỗi khi gửi task: " + ex.Message,
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Lỗi khi chia task: " + ex.Message);
             }
         }
     }

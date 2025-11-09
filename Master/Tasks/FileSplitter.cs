@@ -9,12 +9,15 @@ namespace Master.Tasks
 {
     public static class FileSplitter
     {
-        public static List<string> SplitNumbers(string filePath, int parts)
+        public static (List<string> chunks, int totalCount) SplitNumbers(string filePath, int parts)
         {
             string content = File.ReadAllText(filePath).Trim();
             var numbers = content.Split(new[] { ',', ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
                                  .Select(double.Parse)
                                  .ToList();
+
+         
+            int totalCount = numbers.Count;
 
             int chunkSize = (int)Math.Ceiling((double)numbers.Count / parts);
             var result = new List<string>();
@@ -26,7 +29,8 @@ namespace Master.Tasks
                     result.Add(string.Join(",", chunk));
             }
 
-            return result;
+            // Trả về cả 2 giá trị
+            return (result, totalCount);
         }
 
         // Chia file chứa nhiều ma trận (cách nhau bằng dòng trống)

@@ -55,6 +55,7 @@
     <Compile Include="API\Config.cs" />
     <Compile Include="Tasks\FileSplitter.cs" />
     <Compile Include="Tasks\FileTask.cs" />
+    <Compile Include="Tasks\MasterTask.cs" />
     <Compile Include="Tasks\TaskManager.cs" />
     <Compile Include="TCP\TcpConnect.cs" />
     <Compile Include="API\PostAPI.cs" />

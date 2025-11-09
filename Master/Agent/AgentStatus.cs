@@ -3,6 +3,7 @@
     public enum AgentStatus
     {
         Idle,
-        Busy
+        Busy,
+        Dead
     }
 }

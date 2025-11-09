@@ -1,99 +1,133 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement.ProgressBar;
+using Master.Agent;
+using System.Collections.Generic;
 
 namespace Master.Tasks
 {
     public class TaskManager
     {
-        private FileTask currentTask;
-        private readonly TcpManager tcpClient; // dùng để gửi
+        private FileTask currentFile;
+        private readonly TcpManager tcpClient;
+
+        // *** HÀNG ĐỢI TASK (QUEUE) ***
+        private readonly Queue<MasterTask> pendingTasks = new Queue<MasterTask>();
+        private readonly List<MasterTask> inProgressTasks = new List<MasterTask>();
+
+        public int TotalElementCount { get; private set; } = 0; // Để tính AVERAGE
 
         public TaskManager(TcpManager tcpClient)
         {
             this.tcpClient = tcpClient;
         }
 
-        // Load file từ Form1
         public void LoadFile(string path)
         {
-            currentTask = new FileTask(path);
+            currentFile = new FileTask(path);
         }
 
-        // Phân chia và gửi đến các agent
-
-        public async Task DistributeAsync(int agentCount, string TaskType, DataTable dtAgents)
+        // *** SỬA LẠI HÀM NÀY: CHIA TASK VÀ ĐƯA VÀO HÀNG ĐỢI ***
+        public void SplitAndQueueTasks(int agentCount, string taskType)
         {
-            if (currentTask == null)
+            if (currentFile == null)
             {
-                MessageBox.Show("Chưa có file dữ liệu để phân chia.",
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                MessageBox.Show("Chưa có file dữ liệu."); return;
             }
             if (agentCount == 0)
             {
-                MessageBox.Show("Chưa chọn Agent để gửi.",
-                    "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                MessageBox.Show("Không có Agent nào rảnh."); return;
             }
+
+            // Xóa các task cũ
+            pendingTasks.Clear();
+            TotalElementCount = 0;
+            string effectiveTaskType = taskType;
 
             List<string> chunks;
 
-            // 1.Phân chia file theo loại tác vụ
-            if (TaskType == "SUM_RANGE")
+            if (taskType == "SUM_RANGE" || taskType == "AVERAGE_RANGE")
             {
-                chunks = FileSplitter.SplitNumbers(currentTask.FilePath, agentCount);
+                var splitResult = FileSplitter.SplitNumbers(currentFile.FilePath, agentCount);
+                chunks = splitResult.chunks;
+                TotalElementCount = splitResult.totalCount; // <-- "Nhớ" lại tổng số
+                if (taskType == "AVERAGE_RANGE")
+                {
+                    effectiveTaskType = "SUM_RANGE"; // Agent vẫn tính SUM
+                }
             }
-            else if (TaskType == "SUM_ALL_MATRICES")
+            else if (taskType == "SUM_ALL_MATRICES")
             {
-                chunks = FileSplitter.SplitMatrices(currentTask.FilePath, agentCount);
-            }
-            else if (TaskType == "AVERAGE_RANGE")
-            {
-                chunks = FileSplitter.SplitNumbers(currentTask.FilePath, agentCount);
-                TaskType = "SUM_RANGE"; // Gửi SUM_RANGE cho agent, sau đó master sẽ chia trung bình
+                chunks = FileSplitter.SplitMatrices(currentFile.FilePath, agentCount);
             }
             else
             {
                 throw new InvalidOperationException("Loại task không hợp lệ.");
             }
 
-            // 2️. Lưu từng phần tạm và upload lên server
-            for (int i = 0; i < agentCount; i++)
+            // Tạo các MasterTask và đưa vào hàng đợi
+            foreach (var chunk in chunks)
             {
-                // Ghi nội dung từng chunk ra file tạm
-                string filePath = Path.Combine(Path.GetTempPath(), $"part_{i + 1}.txt");
-                File.WriteAllText(filePath, chunks[i]);
-
-                // Upload file -> nhận URL trả về từ Django
-                string fileUrl = await PostAPI.PostFileAndGetUrl(filePath);
-                fileUrl = Config.BaseUrl + fileUrl;
-
-                if (string.IsNullOrEmpty(fileUrl))
-                {
-                    Console.WriteLine($"❌ Lỗi upload file part_{i + 1}");
-                    continue;
-                }
-
-                // 3️⃣ Tạo chuỗi dữ liệu gửi cho Agent
-                string message = $"Task | {TaskType} | {fileUrl}";
-                // 4️⃣ Lấy IP & Port của agent và gửi
-                string ip = dtAgents.Rows[i]["IP"].ToString();
-                int port = int.Parse(dtAgents.Rows[i]["Port"].ToString());
-                // 5 Gửi xong thì đánh dấu là đang chạy busy
-                dtAgents.Rows[i]["Status"] = "Busy";
-                tcpClient.SendMessage(ip, port, message);
-                Console.WriteLine($"✅ Đã gửi task {i + 1}/{agentCount} đến {ip}:{port}");
+                pendingTasks.Enqueue(new MasterTask(effectiveTaskType, chunk));
             }
 
-            Console.WriteLine("🎯 Phân chia và gửi task hoàn tất!");
+            Console.WriteLine($"Đã chia file thành {pendingTasks.Count} task con.");
         }
 
+        // *** HÀM MỚI: GÁN TASK CHO AGENT (SẼ ĐƯỢC GỌI BỞI MAIN) ***
+        public async Task TryAssignTask(AgentInfo agent)
+        {
+            MasterTask taskToAssign = null;
+            lock (pendingTasks)
+            {
+                if (pendingTasks.Count > 0)
+                {
+                    taskToAssign = pendingTasks.Dequeue(); // Lấy task ra khỏi hàng đợi
+                    inProgressTasks.Add(taskToAssign); // Chuyển sang đang xử lý
+                }
+            }
+
+            if (taskToAssign == null) return; // Hết task
+
+            try
+            {
+                // 1. Upload file chunk
+                string fileUrl = await PostAPI.PostFileAndGetUrl(taskToAssign.FilePath);
+                if (string.IsNullOrEmpty(fileUrl)) throw new Exception("Upload file thất bại");
+
+                taskToAssign.DataUrl = Config.BaseUrl + fileUrl;
+
+                // 2. Gán task cho Agent
+                agent.AssignTask(taskToAssign);
+
+                // 3. Gửi tin nhắn
+                string message = $"Task | {taskToAssign.TaskType} | {taskToAssign.DataUrl}";
+                tcpClient.SendMessage(agent.Ip, agent.Port, message);
+
+                Console.WriteLine($"Đã gửi task {taskToAssign.TaskId} đến {agent.GetKey()}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Lỗi khi gán task {taskToAssign.TaskId}: {ex.Message}");
+                // Gặp lỗi, trả task lại hàng đợi
+                RequeueTasks(new List<MasterTask> { taskToAssign });
+            }
+        }
+
+       
+        public void RequeueTasks(List<MasterTask> tasks)
+        {
+            lock (pendingTasks)
+            {
+                foreach (var task in tasks)
+                {
+                    inProgressTasks.Remove(task);
+                    pendingTasks.Enqueue(task); // Đưa trở lại đầu hàng đợi
+                }
+            }
+        }
     }
 }
