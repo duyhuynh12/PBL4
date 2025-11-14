@@ -186,7 +186,7 @@ namespace Agent
                 }
                 if (i < matrix.GetLength(0) - 1) // Nếu không phải hàng cuối
                 {
-                    sb.Append(Environment.NewLine); // Thêm dấu ngắt dòng
+                    sb.Append('|'); // Thêm dấu ngắt dòng
                 }
             }
             return sb.ToString();
