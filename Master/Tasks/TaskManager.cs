@@ -13,8 +13,9 @@ namespace Master.Tasks
     {
         private FileTask currentFile;
         private readonly TcpManager tcpClient;
+        public event Action OnAllTasksCompleted;
 
-    
+
         private readonly Queue<MasterTask> pendingTasks = new Queue<MasterTask>();
         private readonly List<MasterTask> inProgressTasks = new List<MasterTask>();
 
@@ -31,15 +32,15 @@ namespace Master.Tasks
         }
 
    
-        public void SplitAndQueueTasks(int agentCount, string taskType)
+        public int SplitAndQueueTasks(int agentCount, string taskType)
         {
             if (currentFile == null)
             {
-                MessageBox.Show("Chưa có file dữ liệu."); return;
+                MessageBox.Show("Chưa có file dữ liệu."); return 0;
             }
             if (agentCount == 0)
             {
-                MessageBox.Show("Không có Agent nào rảnh."); return;
+                MessageBox.Show("Không có Agent nào rảnh."); return 0;
             }
 
             // Xóa các task cũ
@@ -75,6 +76,7 @@ namespace Master.Tasks
             }
 
             Console.WriteLine($"Đã chia file thành {pendingTasks.Count} task con.");
+            return TotalElementCount;
         }
 
      

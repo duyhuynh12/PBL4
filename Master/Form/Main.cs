@@ -21,6 +21,10 @@ namespace Master
         private string selectedFilePath;
         private int sum = 0;
         private string currentSentTaskType = "";
+        private int totalTasksSent = 0;
+        private int tasksCompleted = 0;
+        private int[] resultVector = null;
+        private int totalNumber =0;
 
         public Main()
         {
@@ -56,6 +60,7 @@ namespace Master
             tcpManager.OnClientConnected += HandleClientConnected;
             tcpManager.OnClientDisconnected += HandleClientDisconnected;
             tcpManager.OnMessageReceived += HandleMessage;
+            taskManager.OnAllTasksCompleted += HandleAllTasksCompleted;
 
             await PostAPI.PostServerInfo(localIP);
             tcpManager.Start(Config.TcpPort);
@@ -158,7 +163,6 @@ namespace Master
                 BeginInvoke(new Action(() => HandleMessage(ip, port, msg)));
                 return;
             }
-
             string[] parts = msg.Split(new[] { '|' }, 2);
             string command = parts[0].Trim();
             var agent = agentManager.GetAgent(ip, port);
@@ -179,28 +183,46 @@ namespace Master
                     if (parts.Length > 1 && agent != null && agent.Status == AgentStatus.Busy)
                     {
                         string resultValue = parts[1].Trim();
-                        int temp = 0;
 
-                        // Xử lý nếu kết quả là lỗi
+                        // 1. Xử lý LỖI CHUNG (Nếu Agent trả về ERROR, ta xử lý trước)
                         if (resultValue.StartsWith("ERROR:"))
                         {
                             listBox1.Items.Add($"[{ip}:{port}] -> LỖI: {resultValue}");
-                            // Gán lại task
                             taskManager.RequeueTasks(new List<MasterTask> { agent.CurrentTask });
                         }
-                        else
+                        else if (currentSentTaskType == "SUM_RANGE" || currentSentTaskType == "AVERAGE_RANGE")
                         {
-                            // Xử lý kết quả thành công
+                            // Xử lý kết quả là MỘT SỐ NGUYÊN
+                            int temp = 0;
                             int.TryParse(resultValue, out temp);
                             sum += temp;
                             listBox1.Items.Add($"[{ip}:{port}] → {resultValue}");
+
+                            tasksCompleted++;
+                        }
+                        else if (currentSentTaskType == "SUM_ALL_MATRICES")
+                        {
+                            // Xử lý kết quả là CHUỖI MA TRẬN: "1 2 3|4 5 6|7 8 9"
+
+                            // A. IN CHUỖI MA TRẬN VÀO LISTBOX1
+                            listBox1.Items.Add($"[{ip}:{port}] → Ma trận: {resultValue}");
+
+                            // B. TÍNH TỔNG VÀ LƯU VÀO sum
+                            
+                       
+
+                            tasksCompleted++;
                         }
 
-                        // Set Agent về Idle
+                        // Set Agent về Idle sau khi xử lý kết quả (trừ khi là lỗi, nhưng agent.CompleteTask() vẫn cần gọi)
                         agent.CompleteTask();
                         RefreshAgentGrid();
 
-                    
+                        // 2. KIỂM TRA HOÀN THÀNH TỔNG THỂ (Đặt ngoài khối if/else if)
+                        if (tasksCompleted == totalTasksSent && totalTasksSent > 0)
+                        {
+                            HandleAllTasksCompleted();
+                        }
                     }
                     break;
 
@@ -215,6 +237,34 @@ namespace Master
             }
         }
 
+        private void HandleAllTasksCompleted()
+        {
+            // Đảm bảo cập nhật UI trên luồng chính
+            if (InvokeRequired)
+            {
+                Invoke(new Action(HandleAllTasksCompleted));
+                return;
+            }
+
+            // Tính toán kết quả cuối cùng và hiển thị
+            double finalResult;
+            string resultText;
+
+            if (currentSentTaskType == "AVERAGE_RANGE")
+            {
+                // Tính trung bình: Tổng chia cho tổng số lượng task (phần dữ liệu đã chia)
+                finalResult = (double)sum / totalNumber;
+                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile}.\nTổng (Sum): {sum}\n\n**Kết quả Trung bình Cuối cùng: {finalResult:F2}**";
+            }
+            else
+            {
+                // SUM_RANGE hoặc SUM_ALL_MATRICES: chỉ hiển thị tổng
+                finalResult = sum;
+                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile}.\n\n**Kết quả Tổng Cuối cùng: {finalResult}**";
+            }
+            // Hiển thị ra RichTextBox
+            rtbResult.Text = resultText;
+        }
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
             tcpManager?.Stop();
@@ -262,6 +312,9 @@ namespace Master
                 }
 
                 // 1. Reset/Xóa
+                totalNumber = 0;
+                tasksCompleted = 0;
+                totalTasksSent = agentCount;
                 sum = 0;
                 listBox1.Items.Clear();
                 listBox1.Items.Add($"Bắt đầu chia task '{TaskType}' cho {agentCount} agent...");
@@ -270,7 +323,7 @@ namespace Master
                 currentSentTaskType = TaskType;
 
                 // 3. Chia task và đưa vào hàng đợi (Queue)
-                taskManager.SplitAndQueueTasks(agentCount, TaskType);
+                totalNumber = taskManager.SplitAndQueueTasks(agentCount, TaskType);
 
                 listBox1.Items.Add($"Đã chia thành công. Chờ Agent rảnh để giao...");
                 // Vòng lặp TaskAssignmentLoop sẽ tự động nhận và giao việc
