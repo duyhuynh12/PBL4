@@ -7,6 +7,7 @@ using Master.Agent;
 using Master.Tasks; 
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Master
 {
@@ -207,10 +208,24 @@ namespace Master
                             // A. IN CHUỖI MA TRẬN VÀO LISTBOX1
                             listBox1.Items.Add($"[{ip}:{port}] → Ma trận: {resultValue}");
 
-                            // B. TÍNH TỔNG VÀ LƯU VÀO sum
-                            
-                       
+                            // Chuyển chuỗi "1 2 3|4 5 6|7 8 9" thành mảng số
+                            int[] arr = resultValue
+                                .Replace("|", " ")
+                                .Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                                .Select(int.Parse)
+                                .ToArray();
 
+                            // Lần đầu nhận kết quả → khởi tạo mảng tổng
+                            if (resultVector == null)
+                            {
+                                resultVector = new int[arr.Length];
+                            }
+
+                            // CỘNG DỒN MẢNG
+                            for (int i = 0; i < arr.Length; i++)
+                            {
+                                resultVector[i] += arr[i];
+                            }
                             tasksCompleted++;
                         }
 
@@ -254,13 +269,36 @@ namespace Master
             {
                 // Tính trung bình: Tổng chia cho tổng số lượng task (phần dữ liệu đã chia)
                 finalResult = (double)sum / totalNumber;
-                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile}.\nTổng (Sum): {sum}\n\n**Kết quả Trung bình Cuối cùng: {finalResult:F2}**";
+                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile.Text}.\nTổng (Sum): {sum}   Số phần tử:\n\n**Kết quả Trung bình Cuối cùng: {finalResult:F2}**";
             }
-            else
+            else if (currentSentTaskType == "SUM_RANGE")
             {
                 // SUM_RANGE hoặc SUM_ALL_MATRICES: chỉ hiển thị tổng
                 finalResult = sum;
-                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile}.\n\n**Kết quả Tổng Cuối cùng: {finalResult}**";
+                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile.Text}.\n\n**Kết quả Tổng Cuối cùng: {finalResult}**";
+            }
+            else
+            {
+                int length = resultVector.Length;
+                int n = (int)Math.Sqrt(length);
+
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine($"Loại Task: {currentSentTaskType}");
+                sb.AppendLine($"\nĐã hoàn thành task {lbFile.Text}.\n");
+                sb.AppendLine("**Kết quả Ma Trận Cuối Cùng:**\n");
+
+                for (int i = 0; i < n; i++)
+                {
+                    // lấy mỗi dòng n phần tử
+                    var row = resultVector
+                        .Skip(i * n)
+                        .Take(n)
+                        .ToArray();
+
+                    sb.AppendLine(string.Join(" ", row));
+                }
+
+                resultText = sb.ToString();
             }
             // Hiển thị ra RichTextBox
             rtbResult.Text = resultText;
@@ -312,6 +350,7 @@ namespace Master
                 }
 
                 // 1. Reset/Xóa
+                resultVector = null;
                 totalNumber = 0;
                 tasksCompleted = 0;
                 totalTasksSent = agentCount;
