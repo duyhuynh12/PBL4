@@ -302,6 +302,7 @@ namespace Master
             }
             // Hiển thị ra RichTextBox
             rtbResult.Text = resultText;
+            btn_export.Enabled = true; // Mở khóa nút Export
         }
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
@@ -370,6 +371,38 @@ namespace Master
             catch (Exception ex)
             {
                 MessageBox.Show("Lỗi khi chia task: " + ex.Message);
+            }
+        }
+
+        private void btn_export_Click(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(rtbResult.Text))
+            {
+                MessageBox.Show("Chưa có kết quả để xuất!", "Thông báo",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (SaveFileDialog sfd = new SaveFileDialog())
+            {
+                sfd.Title = "Lưu kết quả task";
+                sfd.Filter = "Text file (*.txt)|*.txt|All files (*.*)|*.*";
+                sfd.FileName = $"Result_{lbFile.Text}_{currentSentTaskType}";
+
+                if (sfd.ShowDialog() == DialogResult.OK)
+                {
+                    try
+                    {
+                        File.WriteAllText(sfd.FileName, rtbResult.Text, Encoding.UTF8);
+                        MessageBox.Show("Xuất file kết quả thành công!", "Thành công",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Lỗi khi ghi file:\n" + ex.Message, "Lỗi",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
             }
         }
     }

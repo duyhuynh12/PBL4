@@ -37,6 +37,9 @@
             this.label2 = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
+            this.label6 = new System.Windows.Forms.Label();
+            this.btn_export = new System.Windows.Forms.Button();
+            this.rtbResult = new System.Windows.Forms.RichTextBox();
             this.label5 = new System.Windows.Forms.Label();
             this.listBox1 = new System.Windows.Forms.ListBox();
             this.label4 = new System.Windows.Forms.Label();
@@ -46,7 +49,6 @@
             this.btnSendTask = new System.Windows.Forms.Button();
             this.btnChooseFile = new System.Windows.Forms.Button();
             this.openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
-            this.rtbResult = new System.Windows.Forms.RichTextBox();
             ((System.ComponentModel.ISupportInitialize)(this.dgvList)).BeginInit();
             this.groupBox1.SuspendLayout();
             this.groupBox2.SuspendLayout();
@@ -133,6 +135,8 @@
             // 
             // groupBox3
             // 
+            this.groupBox3.Controls.Add(this.label6);
+            this.groupBox3.Controls.Add(this.btn_export);
             this.groupBox3.Controls.Add(this.rtbResult);
             this.groupBox3.Controls.Add(this.label5);
             this.groupBox3.Controls.Add(this.listBox1);
@@ -149,10 +153,38 @@
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Master Control";
             // 
+            // label6
+            // 
+            this.label6.AutoSize = true;
+            this.label6.Location = new System.Drawing.Point(45, 329);
+            this.label6.Name = "label6";
+            this.label6.Size = new System.Drawing.Size(40, 20);
+            this.label6.TabIndex = 10;
+            this.label6.Text = "Log:";
+            // 
+            // btn_export
+            // 
+            this.btn_export.Enabled = false;
+            this.btn_export.Location = new System.Drawing.Point(776, 316);
+            this.btn_export.Name = "btn_export";
+            this.btn_export.Size = new System.Drawing.Size(111, 42);
+            this.btn_export.TabIndex = 9;
+            this.btn_export.Text = "Export File";
+            this.btn_export.UseVisualStyleBackColor = true;
+            this.btn_export.Click += new System.EventHandler(this.btn_export_Click);
+            // 
+            // rtbResult
+            // 
+            this.rtbResult.Location = new System.Drawing.Point(654, 369);
+            this.rtbResult.Name = "rtbResult";
+            this.rtbResult.Size = new System.Drawing.Size(244, 224);
+            this.rtbResult.TabIndex = 8;
+            this.rtbResult.Text = "";
+            // 
             // label5
             // 
             this.label5.AutoSize = true;
-            this.label5.Location = new System.Drawing.Point(674, 329);
+            this.label5.Location = new System.Drawing.Point(650, 329);
             this.label5.Name = "label5";
             this.label5.Size = new System.Drawing.Size(63, 20);
             this.label5.TabIndex = 7;
@@ -227,14 +259,6 @@
             // 
             this.openFileDialog1.FileName = "openFileDialog1";
             // 
-            // rtbResult
-            // 
-            this.rtbResult.Location = new System.Drawing.Point(654, 369);
-            this.rtbResult.Name = "rtbResult";
-            this.rtbResult.Size = new System.Drawing.Size(244, 224);
-            this.rtbResult.TabIndex = 8;
-            this.rtbResult.Text = "";
-            // 
             // Main
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 20F);
@@ -277,6 +301,8 @@
         private System.Windows.Forms.ListBox listBox1;
         private System.Windows.Forms.Label label5;
         private System.Windows.Forms.RichTextBox rtbResult;
+        private System.Windows.Forms.Button btn_export;
+        private System.Windows.Forms.Label label6;
     }
 }
 
