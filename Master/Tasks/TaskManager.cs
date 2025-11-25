@@ -20,6 +20,17 @@ namespace Master.Tasks
         private readonly List<MasterTask> inProgressTasks = new List<MasterTask>();
 
         public int TotalElementCount { get; private set; } = 0; // Để tính AVERAGE
+        public bool HasPendingTasks
+        {
+            get
+            {
+                lock (pendingTasks)
+                {
+                    return pendingTasks.Count > 0;
+                }
+            }
+        }
+
 
         public TaskManager(TcpManager tcpClient)
         {
@@ -31,7 +42,8 @@ namespace Master.Tasks
             currentFile = new FileTask(path);
         }
 
-   
+
+
         public int SplitAndQueueTasks(int agentCount, string taskType)
         {
             if (currentFile == null)

@@ -71,33 +71,43 @@ namespace Master
             _ = Task.Run(TaskAssignmentLoop);   // Vòng lặp giao task
         }
 
-        
+
         private async Task TaskAssignmentLoop()
         {
             while (true)
             {
                 try
                 {
-                    var idleAgent = agentManager.GetIdleAgent();
-                    if (idleAgent != null)
-                    {
-                        // Nếu có agent rảnh, thử gán task
-                        await taskManager.TryAssignTask(idleAgent);
+                    // Lấy tất cả agent rảnh
+                    var idleAgents = agentManager.GetAllAgents()
+                        .Where(a => a.Status == AgentStatus.Idle &&
+                                    a.Status != AgentStatus.Dead)
+                        .ToList();
 
-                        // Nếu gán xong, cập nhật GUI
-                        if (idleAgent.Status == AgentStatus.Busy)
+                    foreach (var agent in idleAgents)
+                    {
+                        // Nếu hết task thì thôi khỏi gán tiếp
+                        if (!taskManager.HasPendingTasks) break;
+
+                        await taskManager.TryAssignTask(agent);
+
+                        if (agent.Status == AgentStatus.Busy)
+                        {
                             this.Invoke((MethodInvoker)RefreshAgentGrid);
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
                     Console.WriteLine($"Lỗi vòng lặp gán task: {ex.Message}");
                 }
-                await Task.Delay(1000); // Kiểm tra mỗi giây
+
+                await Task.Delay(500); // delay nhẹ thôi
             }
         }
 
-    
+
+
         private async Task CheckForDeadAgentsLoop()
         {
             while (true)
@@ -269,7 +279,7 @@ namespace Master
             {
                 // Tính trung bình: Tổng chia cho tổng số lượng task (phần dữ liệu đã chia)
                 finalResult = (double)sum / totalNumber;
-                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile.Text}.\nTổng (Sum): {sum}   Số phần tử:\n\n**Kết quả Trung bình Cuối cùng: {finalResult:F2}**";
+                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile.Text}.\nTổng (Sum): {sum}   Số phần tử:{totalNumber}\n\n**Kết quả Trung bình Cuối cùng: {finalResult:F2}**";
             }
             else if (currentSentTaskType == "SUM_RANGE")
             {
