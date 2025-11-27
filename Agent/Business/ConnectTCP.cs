@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -8,93 +9,108 @@ namespace Agent
 {
     public class ConnectTCP
     {
-        private TcpClient tcpClient;
-        private NetworkStream tcpStream;
+        // Thay TcpClient bằng Socket nguyên thủy
+        private Socket clientSocket;
 
-        //Hủy task lắng nghe khi ngắt kết nối
-        private CancellationTokenSource cts;
+        // Cờ kiểm soát vòng lặp lắng nghe
+        private bool isListening = false;
 
-        public bool isConnect => tcpClient != null && tcpClient.Connected;
+        public bool isConnect => clientSocket != null && clientSocket.Connected;
 
         public event Action<string> OnMessageReceived;
         public event Action OnDisconnected;
 
-        // Kết nối Master
-        public async Task<bool> Connect (string ip, int port)
+        // Kết nối Master dùng Socket
+        public async Task<bool> Connect(string ip, int port)
         {
             try
             {
-                tcpClient = new TcpClient();
-                await tcpClient.ConnectAsync(ip, port);
-                tcpStream = tcpClient.GetStream();
+                // Khởi tạo Socket TCP/IP
+                // AddressFamily.InterNetwork = IPv4
+                // SocketType.Stream = TCP (nếu UDP thì dùng Dgram)
+                // ProtocolType.Tcp = Giao thức TCP
+                clientSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 
-                cts = new CancellationTokenSource();
+                // Kết nối bất đồng bộ
+                await clientSocket.ConnectAsync(IPAddress.Parse(ip), port);
 
-                // Chạy task lắng nghe tin nhắn từ master
-                _ = Task.Run(() => ListenForMess(cts.Token));
+                isListening = true;
+                // Chạy task lắng nghe tin nhắn
+                _ = Task.Run(ListenForMess);
 
-                Console.WriteLine($"[Agent] Connected to Master {ip}:{port}");
+                Console.WriteLine($"[Agent] Connected to Master {ip}:{port} via Socket");
                 return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine("[Agent] Loi khi ket noi: " + ex.Message);
+                Console.WriteLine("[Agent] Loi khi ket noi (Socket): " + ex.Message);
                 return false;
             }
         }
 
-        //Ngat ket noi
+        // Ngắt kết nối
         public void Disconnect()
         {
             try
             {
-                cts?.Cancel();
-                tcpClient?.Close();
-                tcpStream?.Close();
-
+                isListening = false;
+                if (clientSocket != null)
+                {
+                    // Đóng Socket đúng quy trình
+                    clientSocket.Shutdown(SocketShutdown.Both);
+                    clientSocket.Close();
+                }
                 Console.WriteLine("[Agent] disconnected from master");
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 Console.WriteLine("[Agent] loi khi disconnect: " + ex.Message);
             }
         }
 
-        //Lang nghe tin nhan tu master
-        private async Task ListenForMess(CancellationToken token)
-                {
-                    byte[] buffer = new byte[8192];
+        // Lắng nghe tin nhắn từ master (Dùng Socket.ReceiveAsync)
+        private async Task ListenForMess()
+        {
+            // Buffer đệm để nhận dữ liệu
+            byte[] buffer = new byte[8192];
+
+            // Segment bộ nhớ để dùng với ReceiveAsync
+            var bufferSegment = new ArraySegment<byte>(buffer);
+
             try
             {
-                while (!token.IsCancellationRequested)
+                while (isListening && clientSocket.Connected)
                 {
-                    int bytesRead = await tcpStream.ReadAsync(buffer, 0, buffer.Length);
+                    // Nhận dữ liệu bất đồng bộ trực tiếp từ Socket
+                    int bytesRead = await clientSocket.ReceiveAsync(bufferSegment, SocketFlags.None);
+
                     if (bytesRead == 0)
                     {
-                        Console.WriteLine("[Agent] master da dong ket noi");
-                        OnDisconnected?.Invoke();
+                        Console.WriteLine("[Agent] master da dong ket noi (Socket closed)");
+                        HandleDisconnect();
                         break;
                     }
 
                     string mess = Encoding.UTF8.GetString(buffer, 0, bytesRead);
-                    OnMessageReceived?.Invoke(mess); //goi event
+                    OnMessageReceived?.Invoke(mess);
                 }
             }
-            catch (OperationCanceledException)
+            catch (SocketException)
             {
-                Console.WriteLine("[Agent] Listening task was canceled.");
+                // Lỗi socket thường gặp khi ngắt kết nối đột ngột
+                HandleDisconnect();
             }
             catch (Exception ex)
             {
-                if (!token.IsCancellationRequested)
+                if (isListening) // Chỉ báo lỗi nếu mình không chủ động ngắt
                 {
                     Console.WriteLine("[Agent] loi khi nhan mess: " + ex.Message);
-                }
+                    HandleDisconnect();
                 }
             }
+        }
 
-        //Gui tin nhan toi master
-
+        // Gửi tin nhắn tới master (Dùng Socket.SendAsync)
         public async Task Send(string mess)
         {
             if (!isConnect) return;
@@ -102,10 +118,23 @@ namespace Agent
             try
             {
                 byte[] data = Encoding.UTF8.GetBytes(mess);
-                await tcpStream.WriteAsync(data, 0, data.Length);
-            } catch (Exception ex)
+                var dataSegment = new ArraySegment<byte>(data);
+
+                // Gửi dữ liệu trực tiếp qua Socket
+                await clientSocket.SendAsync(dataSegment, SocketFlags.None);
+            }
+            catch (Exception ex)
             {
                 Console.WriteLine("[Agent] loi khi gui message: " + ex.Message);
+                HandleDisconnect();
+            }
+        }
+
+        private void HandleDisconnect()
+        {
+            if (isListening)
+            {
+                isListening = false;
                 OnDisconnected?.Invoke();
             }
         }

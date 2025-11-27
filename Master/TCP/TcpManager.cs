@@ -3,45 +3,68 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Master
 {
     public class TcpManager
     {
-        private TcpListener listener;
-        private Thread listenThread;
+        // Thay TcpListener bằng Socket
+        private Socket serverSocket;
+
         private readonly Dictionary<string, TcpConnect> clients = new Dictionary<string, TcpConnect>();
         private bool isRunning = false;
 
         public event Action<string, int> OnClientConnected;
         public event Action<string, int> OnClientDisconnected;
         public event Action<string, int, string> OnMessageReceived;
+
         public void Start(int port)
         {
             string localIP = PostAPI.GetLocalIPAddress();
-            listener = new TcpListener(IPAddress.Parse(localIP), port);
-            listener.Start();
-            isRunning = true;
+            IPEndPoint localEndPoint = new IPEndPoint(IPAddress.Parse(localIP), port);
 
-            listenThread = new Thread(ListenForClients);
-            listenThread.IsBackground = true;
-            listenThread.Start();
+            // Khởi tạo Server Socket
+            serverSocket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+
+            try
+            {
+                // Bind và Listen (Thay thế cho TcpListener.Start)
+                serverSocket.Bind(localEndPoint);
+                serverSocket.Listen(100); // Backlog: số lượng kết nối chờ tối đa
+
+                isRunning = true;
+
+                // Chạy task chấp nhận kết nối
+                _ = Task.Run(AcceptClientsLoop);
+
+                Console.WriteLine($"Server started on {localIP}:{port}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error starting server: {ex.Message}");
+            }
         }
 
-        private void ListenForClients()
+        private async Task AcceptClientsLoop()
         {
             while (isRunning)
             {
                 try
                 {
-                    TcpClient client = listener.AcceptTcpClient();
-                    var endpoint = (IPEndPoint)client.Client.RemoteEndPoint;
+                    // Chấp nhận kết nối (Thay thế cho AcceptTcpClient)
+                    Socket clientSocket = await serverSocket.AcceptAsync();
+
+                    // Lấy thông tin IP/Port
+                    var endpoint = (IPEndPoint)clientSocket.RemoteEndPoint;
                     string ip = endpoint.Address.ToString();
                     int port = endpoint.Port;
                     string key = Key(ip, port);
 
-                    var connection = new TcpConnect(ip, port, client);
+                    // Tạo đối tượng TcpConnect quản lý socket này
+                    var connection = new TcpConnect(ip, port, clientSocket);
 
+                    // Đăng ký sự kiện
                     connection.OnMessageReceived += (cip, cport, msg) =>
                     {
                         OnMessageReceived?.Invoke(cip, cport, msg);
@@ -56,67 +79,26 @@ namespace Master
 
                     OnClientConnected?.Invoke(ip, port);
                 }
-                catch (SocketException)
+                catch (ObjectDisposedException)
                 {
-                    // xảy ra khi listener.Stop() => thoát vòng while
+                    // Socket bị đóng (khi gọi Stop) -> Thoát vòng lặp
                     break;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // lỗi bất thường khác
-                    break;
+                    Console.WriteLine($"Accept error: {ex.Message}");
                 }
             }
         }
 
-        
-
-        // ==== ĐÃ BỎ HẲN PUBLIC AddConnection ====
-        // public bool AddConnection(string ip, int port) { ... }  // <- Remove
-
-        // Thay bằng hàm private: nếu chưa có thì tự connect và thêm vào bảng
-        private bool TryGetOrCreateConnection(string ip, int port, out TcpConnect conn)
-        {
-            string key = Key(ip, port);
-
-            lock (clients)
-            {
-                if (clients.TryGetValue(key, out conn))
-                    return true;
-            }
-
-            // Chưa có -> tự Connect (kết nối outbound tới (ip, port))
-            try
-            {
-                var client = new TcpClient();
-                client.Connect(ip, port); // Blocking connect; chạy ngoài UI thread
-
-                var connection = new TcpConnect(ip, port, client);
-                connection.OnDisconnected += (cip, cport) => RemoveConnection(cip, cport);
-
-                lock (clients)
-                {
-                    clients[key] = connection;
-                }
-
-                OnClientConnected?.Invoke(ip, port);
-                conn = connection;
-                return true;
-            }
-            catch
-            {
-                conn = null;
-                return false;
-            }
-        }
-
+        // Logic gửi tin nhắn giữ nguyên, chỉ thay đổi bên trong TcpConnect
         public void SendMessage(string ip, int port, string message)
         {
-            // Bây giờ SendMessage **tự đảm bảo** có kết nối
-            if (!TryGetOrCreateConnection(ip, port, out TcpConnect conn))
-                return; // hoặc ném exception/raise event báo lỗi nếu muốn
-
-            conn.SendMessage(message);
+            string key = Key(ip, port);
+            if (clients.TryGetValue(key, out TcpConnect conn))
+            {
+                conn.SendMessage(message);
+            }
         }
 
         public void RemoveConnection(string ip, int port)
@@ -134,7 +116,7 @@ namespace Master
 
             if (conn != null)
             {
-                conn.Disconnect();
+                conn.Disconnect(); // Đóng socket
                 OnClientDisconnected?.Invoke(ip, port);
             }
         }
@@ -142,13 +124,18 @@ namespace Master
         public void Stop()
         {
             isRunning = false;
-            listener?.Stop();
+
+            // Đóng socket server để ngắt vòng lặp Accept
+            if (serverSocket != null)
+            {
+                try { serverSocket.Close(); } catch { }
+            }
 
             lock (clients)
             {
                 foreach (var conn in clients.Values)
                 {
-                    conn.Disconnect();
+                    conn.Disconnect(); // Ngắt kết nối tất cả client
                 }
                 clients.Clear();
             }

@@ -2,6 +2,7 @@
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Master
 {
@@ -9,80 +10,94 @@ namespace Master
     {
         public string IP { get; }
         public int Port { get; }
-        private TcpClient client;
-        private Thread listenThread;
+
+        // Thay TcpClient bằng Socket
+        private Socket socket;
         private bool isRunning = true;
 
         public event Action<string, int> OnDisconnected;
         public event Action<string, int, string> OnMessageReceived;
 
-        public TcpConnect(string ip, int port, TcpClient tcpClient)
+        // Constructor nhận vào Socket đã kết nối (từ TcpManager)
+        public TcpConnect(string ip, int port, Socket clientSocket)
         {
             IP = ip;
             Port = port;
-            client = tcpClient;
+            socket = clientSocket;
 
-            listenThread = new Thread(ListenForMessages);
-            listenThread.IsBackground = true;
-            listenThread.Start();
+            // Chạy luồng lắng nghe
+            _ = Task.Run(ListenForMessages);
         }
 
-        private void ListenForMessages()
+        private async Task ListenForMessages()
         {
+            byte[] buffer = new byte[1024];
+            var bufferSegment = new ArraySegment<byte>(buffer);
+
             try
             {
-                var stream = client.GetStream();
-                byte[] buffer = new byte[1024];
-
-                while (isRunning)
+                while (isRunning && socket.Connected)
                 {
-                    int bytesRead = stream.Read(buffer, 0, buffer.Length);
-                    if (bytesRead == 0) // remote đóng socket
+                    // Dùng ReceiveAsync của Socket
+                    int bytesRead = await socket.ReceiveAsync(bufferSegment, SocketFlags.None);
+
+                    if (bytesRead == 0) // Kết nối bị đóng từ phía kia
+                    {
                         break;
+                    }
 
                     string msg = Encoding.UTF8.GetString(buffer, 0, bytesRead);
                     OnMessageReceived?.Invoke(IP, Port, msg);
                 }
             }
-            catch
+            catch (Exception)
             {
-                // network drop hoặc đóng socket
+                // Lỗi mạng hoặc đóng socket
             }
             finally
             {
-                OnDisconnected?.Invoke(IP, Port);
+                HandleDisconnect();
             }
         }
 
-        public void SendMessage(string message)
+        public async void SendMessage(string message)
         {
-            if (client == null || !client.Connected)
-                return;
+            if (socket == null || !socket.Connected) return;
 
             try
             {
-                var stream = client.GetStream();
-                if (stream.CanWrite)
-                {
-                    byte[] buffer = Encoding.UTF8.GetBytes(message);
-                    stream.Write(buffer, 0, buffer.Length);
-                }
+                byte[] data = Encoding.UTF8.GetBytes(message);
+                var dataSegment = new ArraySegment<byte>(data);
+
+                // Dùng SendAsync của Socket
+                await socket.SendAsync(dataSegment, SocketFlags.None);
             }
             catch (Exception)
             {
-                Disconnect();
-                OnDisconnected?.Invoke(IP, Port);
+                HandleDisconnect();
             }
         }
 
         public void Disconnect()
         {
-            try
+            HandleDisconnect();
+        }
+
+        private void HandleDisconnect()
+        {
+            if (!isRunning) return; // Đã xử lý rồi thì thôi
+
+            isRunning = false;
+            if (socket != null)
             {
-                isRunning = false;
-                client?.Close();
+                try
+                {
+                    socket.Shutdown(SocketShutdown.Both);
+                    socket.Close();
+                }
+                catch { }
             }
-            catch { }
+            OnDisconnected?.Invoke(IP, Port);
         }
     }
 }
