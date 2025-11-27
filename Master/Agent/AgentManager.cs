@@ -1,114 +1,135 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
+using Master.Agent;
 using Master.Tasks;
-using System.Collections.Generic;
+using Microsoft.Data.Sqlite;
 
 namespace Master.Agent
 {
     public class AgentManager
     {
-        // Dùng Dictionary để truy cập Agent bằng IP:Port (Key) cực nhanh
-        private readonly Dictionary<string, AgentInfo> agents = new Dictionary<string, AgentInfo>();
-        private readonly object agentLock = new object(); // Khóa để đảm bảo an toàn luồng
+        private string connectionString = DatabaseHelper.ConnectionString;
+
+        // Hàm hỗ trợ đọc dữ liệu từ SQL ra Object
+        private AgentInfo MapReaderToAgent(SqliteDataReader reader)
+        {
+            var agent = new AgentInfo(
+                reader["Ip"].ToString(),
+                Convert.ToInt32(reader["Port"])
+            );
+            agent.Status = (AgentStatus)Enum.Parse(typeof(AgentStatus), reader["Status"].ToString());
+            agent.LastHeartbeat = Convert.ToDateTime(reader["LastHeartbeat"]);
+            return agent;
+        }
 
         public List<AgentInfo> GetAllAgents()
         {
-            lock (agentLock)
+            var agents = new List<AgentInfo>();
+            using (var connection = new SqliteConnection(connectionString))
             {
-                return agents.Values.ToList();
-            }
-        }
-
-        public AgentInfo AddAgent(string ip, int port)
-        {
-            lock (agentLock)
-            {
-                string key = $"{ip}:{port}";
-                if (!agents.ContainsKey(key))
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "SELECT Ip, Port, Status, LastHeartbeat FROM Agents";
+                using (var reader = command.ExecuteReader())
                 {
-                    var newAgent = new AgentInfo(ip, port);
-                    agents[key] = newAgent;
-                    return newAgent;
+                    while (reader.Read()) agents.Add(MapReaderToAgent(reader));
                 }
-                return agents[key];
             }
+            return agents;
         }
 
-        public AgentInfo RemoveAgent(string ip, int port)
+        public AgentInfo GetIdleAgent()
         {
-            lock (agentLock)
+            AgentInfo agent = null;
+            using (var connection = new SqliteConnection(connectionString))
             {
-                string key = $"{ip}:{port}";
-                if (agents.TryGetValue(key, out AgentInfo agent))
+                connection.Open();
+                var command = connection.CreateCommand();
+                // Tìm Agent đang Rảnh và còn "sống" (có nhịp tim trong 45s gần nhất)
+                command.CommandText = @"
+                    SELECT * FROM Agents 
+                    WHERE Status = 'Idle' AND LastHeartbeat > $timeout 
+                    LIMIT 1";
+                command.Parameters.AddWithValue("$timeout", DateTime.Now.AddSeconds(-45));
+
+                using (var reader = command.ExecuteReader())
                 {
-                    agents.Remove(key);
-                    return agent;
+                    if (reader.Read()) agent = MapReaderToAgent(reader);
                 }
-                return null;
             }
+            return agent;
         }
 
-        public AgentInfo GetAgent(string ip, int port)
+        public void RegisterAgent(string ip, int port)
         {
-            lock (agentLock)
+            using (var connection = new SqliteConnection(connectionString))
             {
-                string key = $"{ip}:{port}";
-                agents.TryGetValue(key, out AgentInfo agent);
-                return agent;
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = @"
+                    INSERT OR REPLACE INTO Agents (Ip, Port, Status, LastHeartbeat)
+                    VALUES ($ip, $port, 'Idle', $time)";
+                command.Parameters.AddWithValue("$ip", ip);
+                command.Parameters.AddWithValue("$port", port);
+                command.Parameters.AddWithValue("$time", DateTime.Now);
+                command.ExecuteNonQuery();
             }
         }
 
         public void UpdateHeartbeat(string ip, int port)
         {
-            var agent = GetAgent(ip, port);
-            if (agent != null)
+            using (var connection = new SqliteConnection(connectionString))
             {
-                agent.RefreshHeartbeat();
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "UPDATE Agents SET LastHeartbeat = $time WHERE Ip = $ip AND Port = $port";
+                command.Parameters.AddWithValue("$time", DateTime.Now);
+                command.Parameters.AddWithValue("$ip", ip);
+                command.Parameters.AddWithValue("$port", port);
+                command.ExecuteNonQuery();
             }
         }
 
-        public AgentInfo GetIdleAgent()
+        // Cập nhật trạng thái BẬN khi giao việc
+        public void AssignTaskToAgent(AgentInfo agent, MasterTask task)
         {
-            lock (agentLock)
+            using (var connection = new SqliteConnection(connectionString))
             {
-                // Tìm agent đầu tiên rảnh và còn sống
-                return agents.Values.FirstOrDefault(a =>
-                    a.Status == AgentStatus.Idle &&
-                    (DateTime.Now - a.LastHeartbeat).TotalSeconds < 45); // An toàn
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "UPDATE Agents SET Status = 'Busy', CurrentTaskId = $tid WHERE Ip = $ip AND Port = $port";
+                command.Parameters.AddWithValue("$tid", task.TaskId);
+                command.Parameters.AddWithValue("$ip", agent.Ip);
+                command.Parameters.AddWithValue("$port", agent.Port);
+                command.ExecuteNonQuery();
             }
         }
 
-       
-        public List<MasterTask> FindAndKillDeadAgents(int heartbeatTimeoutSeconds = 45)
+        // Cập nhật trạng thái RẢNH khi xong việc
+        public void SetAgentIdle(string ip, int port)
         {
-            var tasksToReassign = new List<MasterTask>();
-            lock (agentLock)
+            using (var connection = new SqliteConnection(connectionString))
             {
-               
-                foreach (var agent in agents.Values.ToList())
-                {
-                    if (agent.Status == AgentStatus.Dead) continue; // Bỏ qua nếu đã chết
-
-                    var timeSinceHeartbeat = (DateTime.Now - agent.LastHeartbeat).TotalSeconds;
-
-                    if (timeSinceHeartbeat > heartbeatTimeoutSeconds)
-                    {
-                        // Agent này đã CHẾT!
-                        agent.Status = AgentStatus.Dead;
-                        Console.WriteLine($"AGENT DEAD: {agent.GetKey()} (No heartbeat for {timeSinceHeartbeat}s)");
-
-                        if (agent.CurrentTask != null)
-                        {
-                            // Nếu nó đang làm dở task, thu hồi task đó
-                            Console.WriteLine($"RE-QUEUING TASK: {agent.CurrentTask.TaskId}");
-                            tasksToReassign.Add(agent.CurrentTask);
-                            agent.CurrentTask = null; // Gỡ task khỏi agent đã chết
-                        }
-                    }
-                }
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "UPDATE Agents SET Status = 'Idle', CurrentTaskId = NULL WHERE Ip = $ip AND Port = $port";
+                command.Parameters.AddWithValue("$ip", ip);
+                command.Parameters.AddWithValue("$port", port);
+                command.ExecuteNonQuery();
             }
-            return tasksToReassign;
+        }
+
+        public void RemoveAgent(string ip, int port)
+        {
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM Agents WHERE Ip = $ip AND Port = $port";
+                command.Parameters.AddWithValue("$ip", ip);
+                command.Parameters.AddWithValue("$port", port);
+                command.ExecuteNonQuery();
+            }
         }
     }
 }

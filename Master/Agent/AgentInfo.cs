@@ -9,7 +9,7 @@ public class AgentInfo
     public string Ip { get; private set; }
     public int Port { get; private set; }
     public AgentStatus Status { get; set; }
-    public DateTime LastHeartbeat { get; private set; }
+    public DateTime LastHeartbeat { get; set; }
     public MasterTask CurrentTask { get; set; }
 
     public AgentInfo(string ip, int port )

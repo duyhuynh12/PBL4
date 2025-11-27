@@ -2,43 +2,34 @@
 using System.Data;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Master.Agent;
-using Master.Tasks; 
-using System.Threading.Tasks;
-using System.Collections.Generic;
-using System.Text;
+using Master.Tasks;
 
 namespace Master
 {
     public partial class Main : Form
     {
-        
         private TcpManager tcpManager;
-        private AgentManager agentManager; // <-- Nguồn dữ liệu chính
+        private AgentManager agentManager;
         private TaskManager taskManager;
-
-        private DataTable dtAgents; // <-- Chỉ dùng để hiển thị (View)
+        private DataTable dtAgents;
         private string selectedFilePath;
+
         private int sum = 0;
+        private int totalNumber = 0; // Tổng số phần tử dùng tính Trung bình
         private string currentSentTaskType = "";
-        private int totalTasksSent = 0;
-        private int tasksCompleted = 0;
-        private int[] resultVector = null;
-        private int totalNumber =0;
 
         public Main()
         {
             InitializeComponent();
-
-            // Khởi tạo DataTable (View)
             dtAgents = new DataTable();
             dtAgents.Columns.Add("IP");
             dtAgents.Columns.Add("Status");
             dtAgents.Columns.Add("Port");
             dgvList.DataSource = dtAgents;
 
-            // Khởi tạo các Manager (Logic)
             tcpManager = new TcpManager();
             agentManager = new AgentManager();
             taskManager = new TaskManager(tcpManager);
@@ -46,288 +37,148 @@ namespace Master
 
         private async void Form1_Load(object sender, EventArgs e)
         {
-            ccbOption.Items.AddRange(new string[]
-            {
-                "SUM_RANGE",
-                "AVERAGE_RANGE",
-                "SUM_ALL_MATRICES",
-            });
+            // 1. Khởi tạo Database
+            try { DatabaseHelper.InitializeDatabase(); }
+            catch (Exception ex) { MessageBox.Show("Lỗi khởi tạo DB: " + ex.Message); }
+
+            ccbOption.Items.AddRange(new string[] { "SUM_RANGE", "AVERAGE_RANGE", "SUM_ALL_MATRICES" });
             ccbOption.SelectedIndex = 0;
-            string localIP = PostAPI.GetLocalIPAddress();
-            txtIP.Text = localIP;
+            string ip = PostAPI.GetLocalIPAddress();
+            txtIP.Text = ip;
             txtPort.Text = Config.TcpPort.ToString();
 
-            // Đăng ký các sự kiện
+            // Đăng ký sự kiện mạng
             tcpManager.OnClientConnected += HandleClientConnected;
             tcpManager.OnClientDisconnected += HandleClientDisconnected;
             tcpManager.OnMessageReceived += HandleMessage;
-            taskManager.OnAllTasksCompleted += HandleAllTasksCompleted;
 
-            await PostAPI.PostServerInfo(localIP);
+            await PostAPI.PostServerInfo(ip);
             tcpManager.Start(Config.TcpPort);
 
-           
-            _ = Task.Run(CheckForDeadAgentsLoop); // Vòng lặp kiểm tra Agent chết
-            _ = Task.Run(TaskAssignmentLoop);   // Vòng lặp giao task
+            // 2. Chạy vòng lặp tự động giao việc (Task nền)
+            _ = Task.Run(TaskAssignmentLoop);
+
+            RefreshAgentGrid();
         }
 
-
+        // Vòng lặp liên tục kiểm tra và giao việc nếu có Agent rảnh
         private async Task TaskAssignmentLoop()
         {
             while (true)
             {
-                try
+                if (taskManager.HasPendingTasks)
                 {
-                    // Lấy tất cả agent rảnh
-                    var idleAgents = agentManager.GetAllAgents()
-                        .Where(a => a.Status == AgentStatus.Idle &&
-                                    a.Status != AgentStatus.Dead)
-                        .ToList();
-
-                    foreach (var agent in idleAgents)
+                    var idleAgent = agentManager.GetIdleAgent();
+                    if (idleAgent != null)
                     {
-                        // Nếu hết task thì thôi khỏi gán tiếp
-                        if (!taskManager.HasPendingTasks) break;
-
-                        await taskManager.TryAssignTask(agent);
-
-                        if (agent.Status == AgentStatus.Busy)
-                        {
-                            this.Invoke((MethodInvoker)RefreshAgentGrid);
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Lỗi vòng lặp gán task: {ex.Message}");
-                }
-
-                await Task.Delay(500); // delay nhẹ thôi
-            }
-        }
-
-
-
-        private async Task CheckForDeadAgentsLoop()
-        {
-            while (true)
-            {
-                await Task.Delay(15000); // Kiểm tra mỗi 15 giây
-                try
-                {
-                    var tasksToReassign = agentManager.FindAndKillDeadAgents(30); // 30s là chết
-
-                    if (tasksToReassign.Any())
-                    {
-                        taskManager.RequeueTasks(tasksToReassign);
+                        await taskManager.TryAssignTask(idleAgent);
+                        // Cập nhật giao diện sau khi giao việc
                         this.Invoke((MethodInvoker)RefreshAgentGrid);
                     }
                 }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Lỗi vòng lặp kiểm tra Agent chết: {ex.Message}");
-                }
+                await Task.Delay(500); // Nghỉ 0.5s để tránh quá tải CPU
             }
         }
 
-        
         private void RefreshAgentGrid()
         {
-            if (InvokeRequired)
-            {
-                Invoke(new Action(RefreshAgentGrid));
-                return;
-            }
-
+            if (InvokeRequired) { Invoke(new Action(RefreshAgentGrid)); return; }
             dtAgents.Rows.Clear();
-            var agents = agentManager.GetAllAgents();
-            foreach (var agent in agents)
+            foreach (var a in agentManager.GetAllAgents())
             {
-                dtAgents.Rows.Add(agent.Ip, agent.Status.ToString(), agent.Port.ToString());
+                dtAgents.Rows.Add(a.Ip, a.Status, a.Port);
             }
         }
-
-        
 
         private void HandleClientConnected(string ip, int port)
         {
-            Console.WriteLine($"CONNECTED: {ip}:{port}");
-            // (Không làm gì ở đây, đợi Agent gửi REGISTER)
+            // Chờ Agent gửi REGISTER, chưa làm gì ở đây
         }
 
         private void HandleClientDisconnected(string ip, int port)
         {
-            Console.WriteLine($"DISCONNECTED: {ip}:{port}");
-            var agent = agentManager.RemoveAgent(ip, port);
-            if (agent != null && agent.CurrentTask != null)
-            {
-                // Nếu Agent bị ngắt kết nối đột ngột khi đang làm task
-                taskManager.RequeueTasks(new List<MasterTask> { agent.CurrentTask });
-            }
-            this.Invoke((MethodInvoker)RefreshAgentGrid);
+            agentManager.RemoveAgent(ip, port);
+            RefreshAgentGrid();
         }
 
         private void HandleMessage(string ip, int port, string msg)
         {
-            if (InvokeRequired)
-            {
-                BeginInvoke(new Action(() => HandleMessage(ip, port, msg)));
-                return;
-            }
-            string[] parts = msg.Split(new[] { '|' }, 2);
-            string command = parts[0].Trim();
-            var agent = agentManager.GetAgent(ip, port);
+            if (InvokeRequired) { Invoke(new Action(() => HandleMessage(ip, port, msg))); return; }
 
-            switch (command.ToUpper())
+            string[] parts = msg.Split('|');
+            string cmd = parts[0].Trim().ToUpper();
+
+            switch (cmd)
             {
                 case "REGISTER":
-                    listBox1.Items.Add($"[{ip}:{port}] -> Gửi REGISTER.");
-                    agentManager.AddAgent(ip, port);
+                    agentManager.RegisterAgent(ip, port);
                     RefreshAgentGrid();
                     break;
-
                 case "HEARTBEAT":
                     agentManager.UpdateHeartbeat(ip, port);
                     break;
-
                 case "RESULT":
-                    if (parts.Length > 1 && agent != null && agent.Status == AgentStatus.Busy)
+                    if (parts.Length > 1)
                     {
-                        string resultValue = parts[1].Trim();
+                        string val = parts[1].Trim();
 
-                        // 1. Xử lý LỖI CHUNG (Nếu Agent trả về ERROR, ta xử lý trước)
-                        if (resultValue.StartsWith("ERROR:"))
+                        // Xử lý cộng dồn kết quả
+                        if (currentSentTaskType == "SUM_ALL_MATRICES")
                         {
-                            listBox1.Items.Add($"[{ip}:{port}] -> LỖI: {resultValue}");
-                            taskManager.RequeueTasks(new List<MasterTask> { agent.CurrentTask });
+                            listBox1.Items.Add($"[{ip}:{port}] -> Đã xong 1 phần ma trận");
+                            // (Logic cộng ma trận chi tiết có thể thêm sau)
                         }
-                        else if (currentSentTaskType == "SUM_RANGE" || currentSentTaskType == "AVERAGE_RANGE")
+                        else
                         {
-                            // Xử lý kết quả là MỘT SỐ NGUYÊN
-                            int temp = 0;
-                            int.TryParse(resultValue, out temp);
-                            sum += temp;
-                            listBox1.Items.Add($"[{ip}:{port}] → {resultValue}");
-
-                            tasksCompleted++;
-                        }
-                        else if (currentSentTaskType == "SUM_ALL_MATRICES")
-                        {
-                            // Xử lý kết quả là CHUỖI MA TRẬN: "1 2 3|4 5 6|7 8 9"
-
-                            // A. IN CHUỖI MA TRẬN VÀO LISTBOX1
-                            listBox1.Items.Add($"[{ip}:{port}] → Ma trận: {resultValue}");
-
-                            // Chuyển chuỗi "1 2 3|4 5 6|7 8 9" thành mảng số
-                            int[] arr = resultValue
-                                .Replace("|", " ")
-                                .Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
-                                .Select(int.Parse)
-                                .ToArray();
-
-                            // Lần đầu nhận kết quả → khởi tạo mảng tổng
-                            if (resultVector == null)
-                            {
-                                resultVector = new int[arr.Length];
-                            }
-
-                            // CỘNG DỒN MẢNG
-                            for (int i = 0; i < arr.Length; i++)
-                            {
-                                resultVector[i] += arr[i];
-                            }
-                            tasksCompleted++;
+                            if (int.TryParse(val, out int v)) sum += v;
+                            listBox1.Items.Add($"[{ip}:{port}] -> {val}");
                         }
 
-                        // Set Agent về Idle sau khi xử lý kết quả (trừ khi là lỗi, nhưng agent.CompleteTask() vẫn cần gọi)
-                        agent.CompleteTask();
+                        // QUAN TRỌNG: Cập nhật DB -> Chuyển Agent về Rảnh
+                        agentManager.SetAgentIdle(ip, port);
                         RefreshAgentGrid();
 
-                        // 2. KIỂM TRA HOÀN THÀNH TỔNG THỂ (Đặt ngoài khối if/else if)
-                        if (tasksCompleted == totalTasksSent && totalTasksSent > 0)
+                        // Kiểm tra nếu đã xong hết việc
+                        if (!taskManager.HasPendingTasks)
                         {
-                            HandleAllTasksCompleted();
+                            // Logic hiển thị kết quả cuối cùng (nếu cần)
                         }
                     }
                     break;
-
                 case "DISCONNECT":
-                    listBox1.Items.Add($"[{ip}:{port}] -> Gửi DISCONNECT.");
                     HandleClientDisconnected(ip, port);
-                    break;
-
-                default:
-                    listBox1.Items.Add($"[{ip}:{port}] -> Tin nhắn lạ: {msg}");
                     break;
             }
         }
 
-        private void HandleAllTasksCompleted()
+        private void btnSendTask_Click(object sender, EventArgs e)
         {
-            // Đảm bảo cập nhật UI trên luồng chính
-            if (InvokeRequired)
-            {
-                Invoke(new Action(HandleAllTasksCompleted));
-                return;
-            }
+            sum = 0;
+            listBox1.Items.Clear();
+            currentSentTaskType = ccbOption.SelectedItem.ToString();
 
-            // Tính toán kết quả cuối cùng và hiển thị
-            double finalResult;
-            string resultText;
+            int agentsCount = agentManager.GetAllAgents().Count;
 
-            if (currentSentTaskType == "AVERAGE_RANGE")
+            if (agentsCount > 0)
             {
-                // Tính trung bình: Tổng chia cho tổng số lượng task (phần dữ liệu đã chia)
-                finalResult = (double)sum / totalNumber;
-                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile.Text}.\nTổng (Sum): {sum}   Số phần tử:{totalNumber}\n\n**Kết quả Trung bình Cuối cùng: {finalResult:F2}**";
-            }
-            else if (currentSentTaskType == "SUM_RANGE")
-            {
-                // SUM_RANGE hoặc SUM_ALL_MATRICES: chỉ hiển thị tổng
-                finalResult = sum;
-                resultText = $"Loại Task: {currentSentTaskType}\n\nĐã hoàn thành task {lbFile.Text}.\n\n**Kết quả Tổng Cuối cùng: {finalResult}**";
+                // Chia nhỏ task và đưa vào hàng đợi
+                totalNumber = taskManager.SplitAndQueueTasks(agentsCount, currentSentTaskType);
+                listBox1.Items.Add($"Đã chia task thành công. Hệ thống đang tự động phân phối...");
             }
             else
             {
-                int length = resultVector.Length;
-                int n = (int)Math.Sqrt(length);
-
-                StringBuilder sb = new StringBuilder();
-                sb.AppendLine($"Loại Task: {currentSentTaskType}");
-                sb.AppendLine($"\nĐã hoàn thành task {lbFile.Text}.\n");
-                sb.AppendLine("**Kết quả Ma Trận Cuối Cùng:**\n");
-
-                for (int i = 0; i < n; i++)
-                {
-                    // lấy mỗi dòng n phần tử
-                    var row = resultVector
-                        .Skip(i * n)
-                        .Take(n)
-                        .ToArray();
-
-                    sb.AppendLine(string.Join(" ", row));
-                }
-
-                resultText = sb.ToString();
+                MessageBox.Show("Chưa có Agent nào kết nối.");
             }
-            // Hiển thị ra RichTextBox
-            rtbResult.Text = resultText;
-            btn_export.Enabled = true; // Mở khóa nút Export
         }
-        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
-        {
-            tcpManager?.Stop();
-        }
+
+        private void Form1_FormClosing(object sender, FormClosingEventArgs e) => tcpManager?.Stop();
 
         private void btnChooseFile_Click(object sender, EventArgs e)
         {
-            OpenFileDialog openFileDialog = new OpenFileDialog();
-            openFileDialog.Filter = "Text(*.*)|*.txt*";
-            openFileDialog.Title = "Chọn file dữ liệu";
-
-            if (openFileDialog.ShowDialog() == DialogResult.OK)
+            OpenFileDialog fd = new OpenFileDialog();
+            if (fd.ShowDialog() == DialogResult.OK)
             {
-                selectedFilePath = openFileDialog.FileName;
+                selectedFilePath = fd.FileName;
                 lbFile.Text = Path.GetFileName(selectedFilePath);
                 taskManager.LoadFile(selectedFilePath);
             }
@@ -339,78 +190,48 @@ namespace Master
             {
                 string ip = dgvList.SelectedRows[0].Cells["IP"].Value.ToString();
                 int port = int.Parse(dgvList.SelectedRows[0].Cells["Port"].Value.ToString());
-                tcpManager.RemoveConnection(ip, port); // TcpManager sẽ tự gọi HandleClientDisconnected
-            }
-            else
-            {
-                MessageBox.Show("Hãy chọn một Agent để ngắt kết nối.");
+                tcpManager.RemoveConnection(ip, port);
             }
         }
-
-        private void btnSendTask_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                string TaskType = ccbOption.SelectedItem.ToString().Trim();
-                int agentCount = agentManager.GetAllAgents().Count(a => a.Status != AgentStatus.Dead);
-
-                if (agentCount == 0)
-                {
-                    MessageBox.Show("Không có Agent nào (sống) để nhận task.");
-                    return;
-                }
-
-                // 1. Reset/Xóa
-                resultVector = null;
-                totalNumber = 0;
-                tasksCompleted = 0;
-                totalTasksSent = agentCount;
-                sum = 0;
-                listBox1.Items.Clear();
-                listBox1.Items.Add($"Bắt đầu chia task '{TaskType}' cho {agentCount} agent...");
-
-                // 2. "Nhớ" task
-                currentSentTaskType = TaskType;
-
-                // 3. Chia task và đưa vào hàng đợi (Queue)
-                totalNumber = taskManager.SplitAndQueueTasks(agentCount, TaskType);
-
-                listBox1.Items.Add($"Đã chia thành công. Chờ Agent rảnh để giao...");
-                // Vòng lặp TaskAssignmentLoop sẽ tự động nhận và giao việc
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Lỗi khi chia task: " + ex.Message);
-            }
-        }
-
         private void btn_export_Click(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(rtbResult.Text))
+            if (listBox1.Items.Count == 0)
             {
-                MessageBox.Show("Chưa có kết quả để xuất!", "Thông báo",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Không có dữ liệu để xuất.", "Thông báo");
                 return;
             }
 
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
-                sfd.Title = "Lưu kết quả task";
-                sfd.Filter = "Text file (*.txt)|*.txt|All files (*.*)|*.*";
-                sfd.FileName = $"Result_{lbFile.Text}_{currentSentTaskType}";
+                sfd.Filter = "Text File|*.txt";
+                sfd.FileName = $"Result_{DateTime.Now:yyyyMMdd_HHmmss}.txt";
+                sfd.Title = "Lưu kết quả";
 
                 if (sfd.ShowDialog() == DialogResult.OK)
                 {
                     try
                     {
-                        File.WriteAllText(sfd.FileName, rtbResult.Text, Encoding.UTF8);
-                        MessageBox.Show("Xuất file kết quả thành công!", "Thành công",
-                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        using (StreamWriter sw = new StreamWriter(sfd.FileName))
+                        {
+                            // Ghi header
+                            sw.WriteLine($"KẾT QUẢ TÍNH TOÁN - {DateTime.Now}");
+                            sw.WriteLine("--------------------------------------------------");
+
+                            // Ghi từng dòng trong ListBox
+                            foreach (var item in listBox1.Items)
+                            {
+                                sw.WriteLine(item.ToString());
+                            }
+
+                            // Ghi tổng kết
+                            sw.WriteLine("--------------------------------------------------");
+                            sw.WriteLine($"Tổng cộng: {sum}");
+                        }
+                        MessageBox.Show("Xuất file thành công!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("Lỗi khi ghi file:\n" + ex.Message, "Lỗi",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show($"Lỗi khi lưu file: {ex.Message}", "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     }
                 }
             }
