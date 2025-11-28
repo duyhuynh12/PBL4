@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Master.Agent;
 using Master.Tasks;
+using SQLitePCL;
 
 namespace Master
 {
@@ -38,6 +39,7 @@ namespace Master
         private async void Form1_Load(object sender, EventArgs e)
         {
             // 1. Khởi tạo Database
+            SQLitePCL.Batteries.Init();
             try { DatabaseHelper.InitializeDatabase(); }
             catch (Exception ex) { MessageBox.Show("Lỗi khởi tạo DB: " + ex.Message); }
 

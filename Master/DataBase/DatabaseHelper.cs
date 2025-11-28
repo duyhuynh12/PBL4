@@ -6,7 +6,7 @@ namespace Master
 {
     public static class DatabaseHelper
     {
-        private static string dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "master.db");
+        private static string dbPath = "master.db";
         public static string ConnectionString = $"Data Source={dbPath}";
 
         public static void InitializeDatabase()
