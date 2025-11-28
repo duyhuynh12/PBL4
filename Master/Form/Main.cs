@@ -124,11 +124,11 @@ namespace Master
                     {
                         string val = parts[1].Trim();
 
-                        // Xử lý cộng dồn kết quả
+                        // 1. Xử lý kết quả từng phần
                         if (currentSentTaskType == "SUM_ALL_MATRICES")
                         {
-                            listBox1.Items.Add($"[{ip}:{port}] -> Đã xong 1 phần ma trận");
-                            // (Logic cộng ma trận chi tiết có thể thêm sau)
+                            listBox1.Items.Add($"[{ip}:{port}] -> Xong 1 phần Ma trận");
+                            // (Bạn cần thêm logic cộng ma trận vào đây nếu muốn hiển thị ma trận tổng)
                         }
                         else
                         {
@@ -136,20 +136,59 @@ namespace Master
                             listBox1.Items.Add($"[{ip}:{port}] -> {val}");
                         }
 
-                        // QUAN TRỌNG: Cập nhật DB -> Chuyển Agent về Rảnh
+                        // 2. Cập nhật trạng thái Agent về Rảnh
                         agentManager.SetAgentIdle(ip, port);
                         RefreshAgentGrid();
 
-                        // Kiểm tra nếu đã xong hết việc
-                        if (!taskManager.HasPendingTasks)
-                        {
-                            // Logic hiển thị kết quả cuối cùng (nếu cần)
-                        }
+                        // 3. KIỂM TRA HOÀN THÀNH (Logic quan trọng còn thiếu)
+                        CheckAllTasksCompleted();
                     }
                     break;
                 case "DISCONNECT":
                     HandleClientDisconnected(ip, port);
                     break;
+            }
+        }
+        private void CheckAllTasksCompleted()
+        {
+            // Điều kiện hoàn thành:
+            // 1. Không còn task nào trong hàng đợi (Pending)
+            // 2. Không còn Agent nào đang bận (Busy)
+            bool isQueueEmpty = !taskManager.HasPendingTasks;
+            bool areAllAgentsIdle = agentManager.GetAllAgents().All(a => a.Status != AgentStatus.Busy);
+
+            if (isQueueEmpty && areAllAgentsIdle)
+            {
+                string finalResultText = "";
+
+                if (currentSentTaskType == "AVERAGE_RANGE")
+                {
+                    double avg = (totalNumber > 0) ? (double)sum / totalNumber : 0;
+                    finalResultText = $"--- HOÀN TẤT ---\r\nTổng (Sum): {sum}\r\nSố lượng (Count): {totalNumber}\r\nTRUNG BÌNH: {avg:F2}";
+                }
+                else if (currentSentTaskType == "SUM_RANGE")
+                {
+                    finalResultText = $"--- HOÀN TẤT ---\r\nTỔNG CỘNG: {sum}";
+                }
+                else if (currentSentTaskType == "SUM_ALL_MATRICES")
+                {
+                    finalResultText = $"--- HOÀN TẤT ---\r\nĐã cộng xong các ma trận.\n(Kết quả chi tiết chưa được implement hiển thị)";
+                }
+
+                // Hiển thị ra ListBox và cả RichTextBox (rtbResult) nếu có
+                listBox1.Items.Add("--------------------");
+                listBox1.Items.Add("ĐÃ HOÀN THÀNH TẤT CẢ TASK!");
+
+                // Giả sử form của bạn có rtbResult (nếu chưa có thì bỏ dòng dưới)
+                if (Controls.Find("rtbResult", true).Length > 0)
+                {
+                    var rtb = Controls.Find("rtbResult", true)[0] as RichTextBox;
+                    rtb.Text = finalResultText;
+                }
+                else
+                {
+                    MessageBox.Show(finalResultText, "Kết quả cuối cùng");
+                }
             }
         }
 
