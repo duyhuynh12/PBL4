@@ -178,7 +178,7 @@ namespace Master
                 // Hiển thị ra ListBox và cả RichTextBox (rtbResult) nếu có
                 listBox1.Items.Add("--------------------");
                 listBox1.Items.Add("ĐÃ HOÀN THÀNH TẤT CẢ TASK!");
-
+                btn_export.Enabled = true;
                 // Giả sử form của bạn có rtbResult (nếu chưa có thì bỏ dòng dưới)
                 if (Controls.Find("rtbResult", true).Length > 0)
                 {
@@ -194,6 +194,7 @@ namespace Master
 
         private void btnSendTask_Click(object sender, EventArgs e)
         {
+            btn_export.Enabled = false;
             sum = 0;
             listBox1.Items.Clear();
             currentSentTaskType = ccbOption.SelectedItem.ToString();
@@ -245,7 +246,7 @@ namespace Master
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
                 sfd.Filter = "Text File|*.txt";
-                sfd.FileName = $"Result_{DateTime.Now:yyyyMMdd_HHmmss}.txt";
+                sfd.FileName = $"Result_{currentSentTaskType}_{lbFile.Text}";
                 sfd.Title = "Lưu kết quả";
 
                 if (sfd.ShowDialog() == DialogResult.OK)
