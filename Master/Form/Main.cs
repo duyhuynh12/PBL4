@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Master.Agent;
 using Master.Tasks;
 using SQLitePCL;
+using System.Diagnostics;
 
 namespace Master
 {
@@ -22,6 +23,7 @@ namespace Master
         private int totalNumber = 0; // Tổng số phần tử dùng tính Trung bình
         private string currentSentTaskType = "";
         private double[,] globalMatrixResult = null;
+        private Stopwatch executionTimer = new Stopwatch();
         public Main()
         {
             InitializeComponent();
@@ -217,6 +219,13 @@ namespace Master
 
             if (isQueueEmpty && areAllAgentsIdle)
             {
+                executionTimer.Stop();
+                TimeSpan ts = executionTimer.Elapsed;
+
+                // Format thời gian cho đẹp: "00:01:23.456"
+                string elapsedTime = String.Format("{0:00}:{1:00}:{2:00}.{3:00}",
+                    ts.Hours, ts.Minutes, ts.Seconds, ts.Milliseconds / 10);
+                
                 string finalResultText = "";
 
                 if (currentSentTaskType == "AVERAGE_RANGE")
@@ -237,7 +246,10 @@ namespace Master
                 listBox1.Items.Add("--------------------");
                 listBox1.Items.Add("ĐÃ HOÀN THÀNH TẤT CẢ TASK!");
                 btn_export.Enabled = true;
-                // Giả sử form của bạn có rtbResult (nếu chưa có thì bỏ dòng dưới)
+                listBox1.Items.Add("--------------------");
+                listBox1.Items.Add($"⏱️ Thời gian thực thi: {elapsedTime}"); // <--- HIỂN THỊ
+                listBox1.Items.Add($"Số lượng Agent: {agentManager.GetAllAgents().Count}");
+
                 if (Controls.Find("rtbResult", true).Length > 0)
                 {
                     var rtb = Controls.Find("rtbResult", true)[0] as RichTextBox;
@@ -262,6 +274,7 @@ namespace Master
 
             if (agentsCount > 0)
             {
+                executionTimer.Restart();
                 // Chia nhỏ task và đưa vào hàng đợi
                 totalNumber = taskManager.SplitAndQueueTasks(agentsCount, currentSentTaskType);
                 listBox1.Items.Add($"Đã chia task thành công. Hệ thống đang tự động phân phối...");
