@@ -9,7 +9,7 @@ namespace Agent
 {
     public class Config
     {
-        public static string ApiUrl = "https://44381c00f989.ngrok-free.app/get_server";
+        public static string ApiUrl = "https://46964eb5dc66.ngrok-free.app/get_server";
         public static string ApiDataUrl = "";
     }
 }

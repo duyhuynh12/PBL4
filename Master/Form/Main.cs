@@ -21,7 +21,7 @@ namespace Master
         private int sum = 0;
         private int totalNumber = 0; // Tổng số phần tử dùng tính Trung bình
         private string currentSentTaskType = "";
-
+        private double[,] globalMatrixResult = null;
         public Main()
         {
             InitializeComponent();
@@ -61,6 +61,55 @@ namespace Master
             _ = Task.Run(TaskAssignmentLoop);
 
             RefreshAgentGrid();
+        }
+        private double[,] ParseMatrixString(string rawData)
+        {
+            try
+            {
+                var rows = rawData.Trim().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                int rowCount = rows.Length;
+                int colCount = rows[0].Trim().Split(' ').Length;
+
+                var matrix = new double[rowCount, colCount];
+
+                for (int i = 0; i < rowCount; i++)
+                {
+                    var cols = rows[i].Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    for (int j = 0; j < colCount; j++)
+                    {
+                        matrix[i, j] = double.Parse(cols[j]);
+                    }
+                }
+                return matrix;
+            }
+            catch
+            {
+                return null; // Lỗi format
+            }
+        }
+
+        // Hàm cộng dồn ma trận con vào ma trận tổng
+        private void AccumulateMatrix(double[,] partialMatrix)
+        {
+            if (partialMatrix == null) return;
+
+            int rows = partialMatrix.GetLength(0);
+            int cols = partialMatrix.GetLength(1);
+
+            // Nếu đây là ma trận đầu tiên nhận được, khởi tạo ma trận tổng
+            if (globalMatrixResult == null)
+            {
+                globalMatrixResult = new double[rows, cols];
+            }
+
+            // Cộng dồn
+            for (int i = 0; i < rows; i++)
+            {
+                for (int j = 0; j < cols; j++)
+                {
+                    globalMatrixResult[i, j] += partialMatrix[i, j];
+                }
+            }
         }
 
         // Vòng lặp liên tục kiểm tra và giao việc nếu có Agent rảnh
@@ -127,8 +176,16 @@ namespace Master
                         // 1. Xử lý kết quả từng phần
                         if (currentSentTaskType == "SUM_ALL_MATRICES")
                         {
-                            listBox1.Items.Add($"[{ip}:{port}] -> Xong 1 phần Ma trận");
-                            // (Bạn cần thêm logic cộng ma trận vào đây nếu muốn hiển thị ma trận tổng)
+                            var partialMatrix = ParseMatrixString(val);
+                            if (partialMatrix != null)
+                            {
+                                AccumulateMatrix(partialMatrix); // Cộng dồn
+                                listBox1.Items.Add($"[{ip}:{port}] -> Đã cộng gộp ma trận ({partialMatrix.GetLength(0)}x{partialMatrix.GetLength(1)})");
+                            }
+                            else
+                            {
+                                listBox1.Items.Add($"[{ip}:{port}] -> Lỗi format ma trận");
+                            }
                         }
                         else
                         {
@@ -172,7 +229,7 @@ namespace Master
                 }
                 else if (currentSentTaskType == "SUM_ALL_MATRICES")
                 {
-                    finalResultText = $"--- HOÀN TẤT ---\r\nĐã cộng xong các ma trận.\n(Kết quả chi tiết chưa được implement hiển thị)";
+                    finalResultText = $"--- HOÀN TẤT ---\r\nĐã cộng xong các ma trận.\n";
                 }
 
                 // Hiển thị ra ListBox và cả RichTextBox (rtbResult) nếu có
@@ -196,6 +253,7 @@ namespace Master
         {
             btn_export.Enabled = false;
             sum = 0;
+            globalMatrixResult = null;
             listBox1.Items.Clear();
             currentSentTaskType = ccbOption.SelectedItem.ToString();
 
@@ -255,25 +313,51 @@ namespace Master
                     {
                         using (StreamWriter sw = new StreamWriter(sfd.FileName))
                         {
-                            // Ghi header
                             sw.WriteLine($"KẾT QUẢ TÍNH TOÁN - {DateTime.Now}");
+                            sw.WriteLine($"Loại Task: {currentSentTaskType}");
                             sw.WriteLine("--------------------------------------------------");
 
-                            // Ghi từng dòng trong ListBox
+                            // Ghi Log chi tiết
                             foreach (var item in listBox1.Items)
                             {
                                 sw.WriteLine(item.ToString());
                             }
 
-                            // Ghi tổng kết
                             sw.WriteLine("--------------------------------------------------");
-                            sw.WriteLine($"Tổng cộng: {sum}");
+                            sw.WriteLine("KẾT QUẢ CUỐI CÙNG:");
+
+                            // *** LOGIC XUẤT FILE ***
+                            if (currentSentTaskType == "SUM_ALL_MATRICES" && globalMatrixResult != null)
+                            {
+                                int rows = globalMatrixResult.GetLength(0);
+                                int cols = globalMatrixResult.GetLength(1);
+
+                                sw.WriteLine($"Ma trận tổng ({rows}x{cols}):");
+                                for (int i = 0; i < rows; i++)
+                                {
+                                    for (int j = 0; j < cols; j++)
+                                    {
+                                        sw.Write(globalMatrixResult[i, j] + "\t"); // Dùng Tab để căn chỉnh
+                                    }
+                                    sw.WriteLine(); // Xuống dòng
+                                }
+                            }
+                            else if (currentSentTaskType == "AVERAGE_RANGE")
+                            {
+                                double avg = (totalNumber > 0) ? (double)sum / totalNumber : 0;
+                                sw.WriteLine($"Tổng: {sum}");
+                                sw.WriteLine($"Trung bình cộng: {avg}");
+                            }
+                            else
+                            {
+                                sw.WriteLine($"Tổng cộng: {sum}");
+                            }
                         }
-                        MessageBox.Show("Xuất file thành công!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show("Xuất file thành công!");
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"Lỗi khi lưu file: {ex.Message}", "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show($"Lỗi: {ex.Message}");
                     }
                 }
             }
