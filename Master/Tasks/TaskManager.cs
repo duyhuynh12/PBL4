@@ -165,6 +165,8 @@ namespace Master.Tasks
                     inProgressTasks.Remove(task);
                     pendingTasks.Enqueue(task);
                 }
+                var am = new AgentManager();
+                am.SetAgentIdle(agent.Ip, agent.Port);
             }
         }
 

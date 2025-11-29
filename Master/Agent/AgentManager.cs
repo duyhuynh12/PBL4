@@ -131,5 +131,53 @@ namespace Master.Agent
                 command.ExecuteNonQuery();
             }
         }
+        public AgentInfo GetAndLockIdleAgent()
+        {
+            AgentInfo agent = null;
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var transaction = connection.BeginTransaction(); // Bắt đầu giao dịch an toàn
+
+                try
+                {
+                    // 1. Tìm Agent rảnh
+                    var cmdSelect = connection.CreateCommand();
+                    cmdSelect.Transaction = transaction;
+                    cmdSelect.CommandText = @"
+                        SELECT * FROM Agents 
+                        WHERE Status = 'Idle' AND LastHeartbeat > $timeout 
+                        LIMIT 1";
+                    cmdSelect.Parameters.AddWithValue("$timeout", DateTime.Now.AddSeconds(-45));
+
+                    using (var reader = cmdSelect.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            agent = MapReaderToAgent(reader);
+                        }
+                    }
+
+                    // 2. Nếu tìm thấy, đánh dấu là 'Busy' NGAY LẬP TỨC (để vòng lặp sau không lấy nữa)
+                    if (agent != null)
+                    {
+                        var cmdUpdate = connection.CreateCommand();
+                        cmdUpdate.Transaction = transaction;
+                        cmdUpdate.CommandText = "UPDATE Agents SET Status = 'Busy' WHERE Ip = $ip AND Port = $port";
+                        cmdUpdate.Parameters.AddWithValue("$ip", agent.Ip);
+                        cmdUpdate.Parameters.AddWithValue("$port", agent.Port);
+                        cmdUpdate.ExecuteNonQuery();
+                    }
+
+                    transaction.Commit(); // Chốt giao dịch
+                }
+                catch
+                {
+                    transaction.Rollback(); // Nếu lỗi thì hoàn tác
+                    return null;
+                }
+            }
+            return agent;
+        }
     }
 }

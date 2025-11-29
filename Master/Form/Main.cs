@@ -121,7 +121,7 @@ namespace Master
             {
                 if (taskManager.HasPendingTasks)
                 {
-                    var idleAgent = agentManager.GetIdleAgent();
+                    var idleAgent = agentManager.GetAndLockIdleAgent();
                     if (idleAgent != null)
                     {
                         await taskManager.TryAssignTask(idleAgent);
