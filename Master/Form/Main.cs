@@ -192,6 +192,7 @@ namespace Master
                             if (int.TryParse(val, out int v)) sum += v;
                             listBox1.Items.Add($"[{ip}:{port}] -> {val}");
                         }
+                        taskManager.CompleteTask(ip, port, val);
 
                         // 2. Cập nhật trạng thái Agent về Rảnh
                         agentManager.SetAgentIdle(ip, port);
