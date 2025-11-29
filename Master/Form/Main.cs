@@ -114,24 +114,57 @@ namespace Master
             }
         }
 
-        // Vòng lặp liên tục kiểm tra và giao việc nếu có Agent rảnh
         private async Task TaskAssignmentLoop()
         {
             while (true)
             {
-                if (taskManager.HasPendingTasks)
+                try
                 {
-                    var idleAgent = agentManager.GetAndLockIdleAgent();
-                    if (idleAgent != null)
+                    // 1. Không có task -> nghỉ nhẹ rồi kiểm tra lại
+                    if (!taskManager.HasPendingTasks)
                     {
-                        await taskManager.TryAssignTask(idleAgent);
-                        // Cập nhật giao diện sau khi giao việc
-                        this.Invoke((MethodInvoker)RefreshAgentGrid);
+                        await Task.Delay(100);
+                        continue;
                     }
+
+                    // 2. Lấy tất cả agent đang rảnh (và không Dead)
+                    var idleAgents = agentManager.GetAllAgents()
+                        .Where(a => a.Status == AgentStatus.Idle &&
+                                    a.Status != AgentStatus.Dead)
+                        .ToList();
+                    agentManager.SetAllBusyStatus(); // Đánh dấu tất cả là Busy để tránh tranh chấp
+                    if (idleAgents.Count == 0)
+                    {
+                        await Task.Delay(100);
+                        continue;
+                    }
+
+                    // 3. Giao task cho TỪNG agent rảnh (tuần tự, có nghỉ nhẹ)
+                    foreach (var agent in idleAgents)
+                    {
+                        if (!taskManager.HasPendingTasks)
+                            break; // hết task thì dừng
+
+                        await taskManager.TryAssignTask(agent); // <- await trực tiếp
+
+                        // nghỉ 1 tí để giảm lỗi upload/TCP
+                        await Task.Delay(30);
+                    }
+
+                    // Cập nhật GUI sau 1 "đợt" phân phối
+                    this.Invoke((MethodInvoker)RefreshAgentGrid);
                 }
-                await Task.Delay(500); // Nghỉ 0.5s để tránh quá tải CPU
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Lỗi vòng lặp gán task: {ex.Message}");
+                }
+
+                // nghỉ nhẹ giữa các vòng
+                await Task.Delay(50);
             }
         }
+
+
 
         private void RefreshAgentGrid()
         {
@@ -270,7 +303,7 @@ namespace Master
             listBox1.Items.Clear();
             currentSentTaskType = ccbOption.SelectedItem.ToString();
 
-            int agentsCount = agentManager.GetAllAgents().Count;
+            int agentsCount = agentManager.getCountIdle();
 
             if (agentsCount > 0)
             {
