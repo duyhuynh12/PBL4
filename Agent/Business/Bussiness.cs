@@ -140,16 +140,33 @@ namespace Agent
         {
             try
             {
-                while (tcp != null && tcp.isConnect)
+                // Sửa điều kiện lặp: Chạy chừng nào chưa bật cờ Reconnect
+                // Thay vì chỉ dựa vào tcp.isConnect (vì nó có thể false trước khi event kịp bắn)
+                while (!isReconnecting)
                 {
                     await Task.Delay(10000);
-                    await sendmess("HEARTBEAT");
-                    // OnLog?.Invoke("Sent: HEARTBEAT"); // Comment bớt cho đỡ spam log
+
+                    // Kiểm tra kỹ lại trước khi gửi
+                    if (tcp != null && tcp.isConnect)
+                    {
+                        await sendmess("HEARTBEAT");
+                    }
+                    else
+                    {
+                        // Nếu đến lượt gửi Heartbeat mà thấy mất kết nối -> Kích hoạt cứu hộ ngay
+                        if (!isReconnecting)
+                        {
+                            OnLog?.Invoke("Heartbeat lỗi: Mất kết nối.");
+                            HandleDisconnection();
+                            break; // Thoát vòng lặp hiện tại để Reconnect tạo vòng mới
+                        }
+                    }
                 }
             }
             catch (Exception ex)
             {
-                OnLog?.Invoke($"Heartbeat task stopped: {ex.Message}");
+                OnLog?.Invoke($"Heartbeat stopped: {ex.Message}");
+                if (!isReconnecting) HandleDisconnection();
             }
         }
 
@@ -178,14 +195,23 @@ namespace Agent
 
         public async Task sendmess(string message)
         {
+            // Kiểm tra kết nối
             if (tcp != null && tcp.isConnect)
             {
                 await tcp.Send(message);
             }
             else
             {
-                // Không log spam nếu đang reconnect
-                if (!isReconnecting) OnLog?.Invoke("Cannot send message: Not connected to Master");
+                // --- SỬA LOGIC TẠI ĐÂY ---
+
+                // Nếu không gửi được tin VÀ chưa chạy Reconnect
+                if (!isReconnecting)
+                {
+                    OnLog?.Invoke("Lỗi gửi tin: Socket đã mất kết nối. Đang kích hoạt Reconnect...");
+
+                    // ÉP BUỘC GỌI HÀM XỬ LÝ MẤT KẾT NỐI
+                    HandleDisconnection();
+                }
             }
         }
 
