@@ -9,6 +9,7 @@ namespace Agent
     public class Bussiness
     {
         private ConnectTCP tcp;
+        public bool isReconnecting = false;
         private ParallelProcessor processor;
         private readonly DataDownloader downloader;
         private string _cachedIp = "";
@@ -79,7 +80,7 @@ namespace Agent
                 // Lấy thông tin từ API
                 var serverInfo = await GetAPI.GetServerInfo();
 
-                if (serverInfo.ip != null)
+                if (serverInfo.ip != null && !string.IsNullOrEmpty(serverInfo.ip))
                 {
                     // 2. LƯU LẠI VÀO BIẾN CACHE NGAY KHI LẤY ĐƯỢC
                     _cachedIp = serverInfo.ip;
@@ -97,6 +98,11 @@ namespace Agent
                         OnStatusUpdate.Invoke(AgentStatus.Idle);
                         // Bắt đầu vòng lặp Heartbeat
                         _ = Task.Run(HeartbeatLoop);
+                    }
+                    else
+                    {
+                        OnLog?.Invoke("Kết nối lần đầu thất bại -> Chuyển sang chế độ tự kết nối lại...");
+                        StartReconnect();
                     }
                 }
                 else
@@ -180,53 +186,66 @@ namespace Agent
 
         private void HandleDisconnection()
         {
-            OnLog?.Invoke("Connection to Master lost.");
-            OnStatusUpdate?.Invoke(AgentStatus.Reconnecting); // Cập nhật GUI thành màu vàng/đỏ
+            if (!isReconnecting)
+            {
+                OnLog?.Invoke("Phát hiện mất kết nối!");
+                OnStatusUpdate?.Invoke(AgentStatus.Reconnecting);
+                StartReconnect();
+            }
+        }
+        private void StartReconnect()
+        {
+            if (isReconnecting) return; // Đã chạy rồi thì thôi
+            isReconnecting = true;
 
-            // Chạy việc reconnect trên một luồng riêng để không chặn giao diện
+            // Chạy trên luồng nền để không treo giao diện
             Task.Run(async () => await ReconnectLoop());
         }
         private async Task ReconnectLoop()
         {
-            // Lấy thông tin IP/Port (Lưu lại từ lần kết nối trước hoặc lấy từ Config)
-            // Giả sử bạn có biến lưu ip/port toàn cục hoặc lấy lại từ API
-            var serverInfo = await GetAPI.GetServerInfo();
-            string ip = serverInfo.ip;
-            int port = serverInfo.port;
+            OnStatusUpdate?.Invoke(AgentStatus.Reconnecting); // Báo GUI là đang quay quay...
 
-            bool connected = false;
-
-            // Vòng lặp thử lại vô tận cho đến khi thành công
-            while (!connected)
+            while (isReconnecting)
             {
                 try
                 {
-                    OnLog?.Invoke($"Đang thử kết nối tới {ip}:{port}...");
-
-                    // Gọi hàm Connect của Tcp class
-                    // Lưu ý: Hàm ConnectTCP.Connect phải tạo 'new Socket()' mỗi lần gọi (Code cũ của bạn đã đúng chỗ này)
-                    connected = await tcp.Connect(ip, port);
-
-                    if (connected)
+                    // Nếu chưa có IP (do lỗi lần đầu), cố lấy lại từ API
+                    if (string.IsNullOrEmpty(_cachedIp))
                     {
-                        OnLog?.Invoke("Kết nối lại thành công!");
-                        OnStatusUpdate?.Invoke(AgentStatus.Idle);
+                        var serverInfo = await GetAPI.GetServerInfo();
 
-                        // QUAN TRỌNG: Gửi lại lệnh REGISTER để Master biết mình đã quay lại
-                        await sendmess("REGISTER");
+                        if (serverInfo.ip != null && !string.IsNullOrEmpty(serverInfo.ip))
+                        {
+                            _cachedIp = serverInfo.ip;
+                            _cachedPort = serverInfo.port;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(_cachedIp))
+                    {
+                        OnLog?.Invoke($"Đang thử kết nối lại tới {_cachedIp}:{_cachedPort}...");
+
+                        // Thử kết nối
+                        bool success = await tcp.Connect(_cachedIp, _cachedPort);
+
+                        if (success)
+                        {
+                            OnLog?.Invoke("--> Kết nối lại THÀNH CÔNG!");
+                            isReconnecting = false; // Tắt cờ Reconnect để thoát vòng lặp
+
+                            await PostConnectActions(); // Làm các việc cần làm (Gửi Register)
+                            return; // Thoát hàm
+                        }
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    connected = false;
-                    OnLog?.Invoke("Kết nối thất bại. Thử lại sau 5s...");
+                    // Lỗi thì cứ lờ đi và thử lại
+                    Console.WriteLine("Reconnect error: " + ex.Message);
                 }
 
-                if (!connected)
-                {
-                    // Chờ 5 giây trước khi thử lại (tránh spam CPU và Network)
-                    await Task.Delay(5000);
-                }
+                OnLog?.Invoke("Thử lại sau 5 giây...");
+                await Task.Delay(5000); // Chờ 5s trước khi thử lại
             }
         }
 
@@ -312,6 +331,16 @@ namespace Agent
             {
                 OnLog?.Invoke($"Received a non-task or malformed message: {message}");
             }
+        }
+        private async Task PostConnectActions()
+        {
+            OnConnectionStatusChanged?.Invoke(true);
+            OnStatusUpdate?.Invoke(AgentStatus.Idle); // Đổi màu xanh
+
+            await sendmess("REGISTER"); // Gửi tin báo danh
+
+            // Bắt đầu gửi Heartbeat (nếu chưa chạy)
+            _ = Task.Run(HeartbeatLoop);
         }
     }
     
