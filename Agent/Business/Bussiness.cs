@@ -9,25 +9,21 @@ namespace Agent
     public class Bussiness
     {
         private ConnectTCP tcp;
-        public bool isReconnecting = false;
         private ParallelProcessor processor;
         private readonly DataDownloader downloader;
-        private string _cachedIp = "";
-        private int _cachedPort = -1;
 
+        // Biến cờ quan trọng để kiểm soát vòng lặp kết nối lại
+        private bool isReconnecting = false;
 
         public event Action<string> OnLog;
         public event Action<MathTask> OnTaskReceived;
-        public event Action<string, object> OnTaskResult; 
+        public event Action<string, object> OnTaskResult;
         public event Action<bool> OnConnectionStatusChanged;
         public event Action<AgentStatus> OnStatusUpdate;
 
         public Bussiness()
         {
-            tcp = new ConnectTCP();
-           
-            tcp.OnDisconnected += HandleDisconnection;
-
+            // Khởi tạo các thành phần xử lý
             processor = new ParallelProcessor();
             processor.OnProcessingCompleted += HandleProcessingCompleted;
             processor.OnLog += (log) => OnLog?.Invoke(log);
@@ -39,8 +35,6 @@ namespace Agent
         private void HandleProcessingCompleted(MathTask task)
         {
             string resultMessage;
-
-            // KIỂM TRA KẾT QUẢ LỖI
             if (task.Result.ToString().StartsWith("ERROR:"))
             {
                 resultMessage = $"RESULT|{task.Result}";
@@ -54,77 +48,103 @@ namespace Agent
 
             _ = sendmess(resultMessage);
             OnLog?.Invoke($"Sent result to Master.");
-            OnStatusUpdate?.Invoke(AgentStatus.Idle); // Chuyển về trạng thái rảnh
-
-            // Xóa file tạm
-            //try
-            //{
-            //    if (File.Exists(task.LocalFilePath))
-            //    {
-            //        //File.Delete(task.LocalFilePath);
-            //        OnLog?.Invoke($"Cleaned up data file: {task.LocalFilePath}");
-            //    }
-            //}
-            //catch (Exception ex)
-            //{
-            //    OnLog?.Invoke($"Error cleaning up file {task.LocalFilePath}: {ex.Message}");
-            //}
+            OnStatusUpdate?.Invoke(AgentStatus.Idle);
         }
 
-        public async Task ConnectMASTER()
+        // --- CORE LOGIC: KẾT NỐI (Đã sửa lại hoàn toàn) ---
+        public async Task<bool> ConnectMASTER()
         {
-            try
+            // 1. Dọn dẹp socket cũ nếu có (Tránh lỗi Socket leak)
+            if (tcp != null)
             {
-                OnLog?.Invoke("Đang lấy thông tin Server từ API...");
-
-                // Lấy thông tin từ API
-                var serverInfo = await GetAPI.GetServerInfo();
-
-                if (serverInfo.ip != null && !string.IsNullOrEmpty(serverInfo.ip))
-                {
-                    // 2. LƯU LẠI VÀO BIẾN CACHE NGAY KHI LẤY ĐƯỢC
-                    _cachedIp = serverInfo.ip;
-                    _cachedPort = serverInfo.port;
-
-                    OnLog?.Invoke($"Đã lấy được Server: {_cachedIp}:{_cachedPort}");
-
-                    // Kết nối
-                    bool success = await tcp.Connect(_cachedIp, _cachedPort);
-                    if (success)
-                    {
-                        OnLog?.Invoke("Connect");
-                        OnConnectionStatusChanged?.Invoke(true);
-                        await sendmess("REGISTER");
-                        OnStatusUpdate.Invoke(AgentStatus.Idle);
-                        // Bắt đầu vòng lặp Heartbeat
-                        _ = Task.Run(HeartbeatLoop);
-                    }
-                    else
-                    {
-                        OnLog?.Invoke("Kết nối lần đầu thất bại -> Chuyển sang chế độ tự kết nối lại...");
-                        StartReconnect();
-                    }
-                }
-                else
-                {
-                    OnLog?.Invoke("Không lấy được IP từ API.");
-                    OnStatusUpdate?.Invoke(AgentStatus.Reconnecting);
-                }
+                tcp.OnMessageReceived -= HandleMess;
+                tcp.OnDisconnected -= HandleDisconnection;
+                tcp.Disconnect();
+                tcp = null;
             }
-            catch (Exception ex)
+
+            // 2. Lấy thông tin Server
+            var Info = await GetAPI.GetServerInfo();
+            if (string.IsNullOrEmpty(Info.ip) || Info.port == 0)
             {
-                OnLog?.Invoke("Lỗi kết nối lần đầu: " + ex.Message);
+                OnLog?.Invoke("Error: Could not retrieve Master IP from API.");
+
+                // Nếu đang không trong quá trình reconnect thì tự động kích hoạt
+                if (!isReconnecting) _ = Reconnect();
+                return false;
+            }
+
+            // 3. Khởi tạo Socket mới
+            tcp = new ConnectTCP();
+            tcp.OnMessageReceived += HandleMess;
+            tcp.OnDisconnected += HandleDisconnection;
+
+            // 4. Thử kết nối
+            OnLog?.Invoke($"Connecting to {Info.ip}:{Info.port}...");
+            bool connected = await tcp.Connect(Info.ip, Info.port);
+
+            if (connected)
+            {
+                OnLog?.Invoke($"Connected to master {Info.ip}:{Info.port}");
+
+                // Quy trình đăng nhập mạng
+                OnStatusUpdate?.Invoke(AgentStatus.Registering);
+                await sendmess("REGISTER");
+                OnLog?.Invoke("Sent: REGISTER");
+
+                OnStatusUpdate?.Invoke(AgentStatus.Idle);
+
+                // Khởi động Heartbeat
+                _ = Task.Run(HeartbeatLoop);
+            }
+            else
+            {
+                OnLog?.Invoke("Connect to Master failed!");
+                OnStatusUpdate?.Invoke(AgentStatus.Disconnected);
+
+                // Nếu thất bại và chưa chạy reconnect thì kích hoạt
+                if (!isReconnecting) _ = Reconnect();
+            }
+            return connected;
+        }
+
+        // --- LOGIC RECONNECT: Vòng lặp duy nhất (Đã fix đệ quy) ---
+        private async Task Reconnect()
+        {
+            // Nếu đã có một luồng đang chạy reconnect rồi thì thôi, không chạy thêm
+            if (isReconnecting) return;
+            isReconnecting = true;
+
+            OnLog?.Invoke("Starting reconnection loop...");
+            OnStatusUpdate?.Invoke(AgentStatus.Reconnecting);
+
+            // Vòng lặp: Chạy mãi cho đến khi kết nối được thì thôi
+            while (true)
+            {
+                // Gọi hàm kết nối (Hàm này giờ chỉ trả về True/False chứ không gọi lại Reconnect nữa)
+                bool success = await ConnectMASTER();
+
+                if (success)
+                {
+                    OnLog?.Invoke("Reconnection Successful!");
+                    isReconnecting = false; // Tắt cờ để thoát vòng lặp
+                    return; // Thoát khỏi hàm
+                }
+
+                OnLog?.Invoke("Reconnect failed. Retrying in 5 seconds...");
+                await Task.Delay(5000); // Chờ 5s trước khi thử lại
             }
         }
+
         private async Task HeartbeatLoop()
         {
             try
             {
                 while (tcp != null && tcp.isConnect)
                 {
-                    await Task.Delay(10000); // Đợi 10 giây
+                    await Task.Delay(10000);
                     await sendmess("HEARTBEAT");
-                    OnLog?.Invoke("Sent: HEARTBEAT");
+                    // OnLog?.Invoke("Sent: HEARTBEAT"); // Comment bớt cho đỡ spam log
                 }
             }
             catch (Exception ex)
@@ -132,127 +152,27 @@ namespace Agent
                 OnLog?.Invoke($"Heartbeat task stopped: {ex.Message}");
             }
         }
-        private async Task Reconnect()
-        {
-            bool connected = false;
-            while (!connected)
-            {
-                try
-                {
-                    string targetIp = _cachedIp;
-                    int targetPort = _cachedPort;
-
-                    // 3. LOGIC THÔNG MINH:
-                    // Nếu chưa có IP lưu (trường hợp rớt ngay lần đầu), thì mới buộc phải gọi API
-                    if (string.IsNullOrEmpty(targetIp))
-                    {
-                        OnLog?.Invoke("Chưa có IP lưu, đang thử lấy lại từ API...");
-                        var info = await GetAPI.GetServerInfo();
-                        targetIp = info.ip;
-                        targetPort = info.port;
-                    }
-
-                    if (!string.IsNullOrEmpty(targetIp))
-                    {
-                        OnLog?.Invoke($"Đang thử kết nối lại tới {targetIp}:{targetPort}...");
-
-                        // Dùng IP đã lưu để kết nối lại (không cần mạng Internet, chỉ cần mạng LAN)
-                        connected = await tcp.Connect(targetIp, targetPort);
-
-                        if (connected)
-                        {
-                            OnLog?.Invoke("Kết nối lại thành công!");
-                            OnStatusUpdate?.Invoke(AgentStatus.Idle);
-                            OnConnectionStatusChanged?.Invoke(true);
-
-                            // Gửi REGISTER ngay lập tức
-                            await sendmess("REGISTER");
-
-                            // Cập nhật lại cache nếu lỡ như IP có thay đổi (tùy chọn)
-                            _cachedIp = targetIp;
-                            _cachedPort = targetPort;
-                        }
-                    }
-                }
-                catch
-                {
-                    OnLog?.Invoke("Thử kết nối lại thất bại. Chờ 5s...");
-                }
-
-                if (!connected) await Task.Delay(5000);
-            }
-        }
-        
 
         private void HandleDisconnection()
         {
+            // Chỉ xử lý nếu không phải do mình chủ động ngắt (isReconnecting giúp tránh conflict)
             if (!isReconnecting)
             {
-                OnLog?.Invoke("Phát hiện mất kết nối!");
-                OnStatusUpdate?.Invoke(AgentStatus.Reconnecting);
-                StartReconnect();
-            }
-        }
-        private void StartReconnect()
-        {
-            if (isReconnecting) return; // Đã chạy rồi thì thôi
-            isReconnecting = true;
+                OnLog?.Invoke("Connection to Master lost.");
+                OnConnectionStatusChanged?.Invoke(false);
+                OnStatusUpdate?.Invoke(AgentStatus.Disconnected);
 
-            // Chạy trên luồng nền để không treo giao diện
-            Task.Run(async () => await ReconnectLoop());
-        }
-        private async Task ReconnectLoop()
-        {
-            OnStatusUpdate?.Invoke(AgentStatus.Reconnecting); // Báo GUI là đang quay quay...
-
-            while (isReconnecting)
-            {
-                try
-                {
-                    // Nếu chưa có IP (do lỗi lần đầu), cố lấy lại từ API
-                    if (string.IsNullOrEmpty(_cachedIp))
-                    {
-                        var serverInfo = await GetAPI.GetServerInfo();
-
-                        if (serverInfo.ip != null && !string.IsNullOrEmpty(serverInfo.ip))
-                        {
-                            _cachedIp = serverInfo.ip;
-                            _cachedPort = serverInfo.port;
-                        }
-                    }
-
-                    if (!string.IsNullOrEmpty(_cachedIp))
-                    {
-                        OnLog?.Invoke($"Đang thử kết nối lại tới {_cachedIp}:{_cachedPort}...");
-
-                        // Thử kết nối
-                        bool success = await tcp.Connect(_cachedIp, _cachedPort);
-
-                        if (success)
-                        {
-                            OnLog?.Invoke("--> Kết nối lại THÀNH CÔNG!");
-                            isReconnecting = false; // Tắt cờ Reconnect để thoát vòng lặp
-
-                            await PostConnectActions(); // Làm các việc cần làm (Gửi Register)
-                            return; // Thoát hàm
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    // Lỗi thì cứ lờ đi và thử lại
-                    Console.WriteLine("Reconnect error: " + ex.Message);
-                }
-
-                OnLog?.Invoke("Thử lại sau 5 giây...");
-                await Task.Delay(5000); // Chờ 5s trước khi thử lại
+                // Kích hoạt luồng kết nối lại
+                _ = Reconnect();
             }
         }
 
         public void Disconnect()
         {
+            // Hàm này dùng khi người dùng chủ động bấm tắt
+            isReconnecting = false; // Ngăn không cho reconnect chạy
             tcp?.Disconnect();
-            OnLog?.Invoke("Disconnected !!!");
+            OnLog?.Invoke("Agent stopped manually.");
             OnStatusUpdate?.Invoke(AgentStatus.Disconnected);
         }
 
@@ -261,11 +181,11 @@ namespace Agent
             if (tcp != null && tcp.isConnect)
             {
                 await tcp.Send(message);
-               
             }
             else
             {
-                OnLog?.Invoke("Not connected Master");
+                // Không log spam nếu đang reconnect
+                if (!isReconnecting) OnLog?.Invoke("Cannot send message: Not connected to Master");
             }
         }
 
@@ -279,69 +199,49 @@ namespace Agent
 
             if (parts.Length == 3 && parts[0].Equals("task", StringComparison.OrdinalIgnoreCase))
             {
+                // ... (Phần xử lý Task giữ nguyên như cũ) ...
                 try
                 {
-                    
                     string taskTypeStr = parts[1];
                     string dataUrl = parts[2];
                     OnLog?.Invoke($"Received new job. Type: {taskTypeStr}");
 
                     var task = new MathTask { DataUrl = dataUrl };
-
-                    if (Enum.TryParse<TaskType>(taskTypeStr, true, out var taskType))
-                    {
-                        task.Type = taskType;
-                    }
-                    else
-                    {
-                        task.Type = TaskType.UNKNOWN;
-                    }
+                    if (Enum.TryParse<TaskType>(taskTypeStr, true, out var taskType)) task.Type = taskType;
+                    else task.Type = TaskType.UNKNOWN;
 
                     _ = Task.Run(async () =>
                     {
-                        OnStatusUpdate?.Invoke(AgentStatus.Downloading); // Cập nhật GUI
-
+                        OnStatusUpdate?.Invoke(AgentStatus.Downloading);
                         string uniqueFilename = $"{DateTime.Now:yyyyMMdd_HHmmss}_{taskTypeStr}.dat";
-
                         string localPath = await downloader.DownloadDataFileAsync(task.DataUrl, uniqueFilename);
 
                         if (!string.IsNullOrEmpty(localPath))
                         {
                             task.LocalFilePath = localPath;
                             OnTaskReceived?.Invoke(task);
-                            OnStatusUpdate?.Invoke(AgentStatus.Processing); // Cập nhật GUI
+                            OnStatusUpdate?.Invoke(AgentStatus.Processing);
                             processor.EnqueueTask(task);
                         }
                         else
                         {
                             OnLog?.Invoke($"Failed to download data. Task aborted.");
                             _ = sendmess("RESULT|Error: Failed to download data");
-                            OnStatusUpdate?.Invoke(AgentStatus.Idle); // Về trạng thái rảnh
+                            OnStatusUpdate?.Invoke(AgentStatus.Idle);
                         }
                     });
                 }
                 catch (Exception ex)
                 {
-                    OnLog?.Invoke($"Error parsing task from master: {ex.Message}");
+                    OnLog?.Invoke($"Error parsing task: {ex.Message}");
                     _ = sendmess($"RESULT|Error: {ex.Message}");
-                    OnStatusUpdate?.Invoke(AgentStatus.Idle); // Về trạng thái rảnh
+                    OnStatusUpdate?.Invoke(AgentStatus.Idle);
                 }
             }
             else
             {
-                OnLog?.Invoke($"Received a non-task or malformed message: {message}");
+                OnLog?.Invoke($"Received a non-task message: {message}");
             }
         }
-        private async Task PostConnectActions()
-        {
-            OnConnectionStatusChanged?.Invoke(true);
-            OnStatusUpdate?.Invoke(AgentStatus.Idle); // Đổi màu xanh
-
-            await sendmess("REGISTER"); // Gửi tin báo danh
-
-            // Bắt đầu gửi Heartbeat (nếu chưa chạy)
-            _ = Task.Run(HeartbeatLoop);
-        }
     }
-    
 }
