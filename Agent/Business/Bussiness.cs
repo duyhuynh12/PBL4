@@ -23,6 +23,10 @@ namespace Agent
 
         public Bussiness()
         {
+            tcp = new ConnectTCP();
+           
+            tcp.OnDisconnected += HandleDisconnection;
+
             processor = new ParallelProcessor();
             processor.OnProcessingCompleted += HandleProcessingCompleted;
             processor.OnLog += (log) => OnLog?.Invoke(log);
