@@ -9,7 +9,7 @@ namespace Agent
 {
     public class ConnectTCP
     {
-        // Thay TcpClient bằng Socket nguyên thủy
+        
         private Socket clientSocket;
 
         // Cờ kiểm soát vòng lặp lắng nghe
@@ -68,7 +68,7 @@ namespace Agent
             }
         }
 
-        // Lắng nghe tin nhắn từ master (Dùng Socket.ReceiveAsync)
+        // Lắng nghe tin nhắn từ master 
         private async Task ListenForMess()
         {
             // Buffer đệm để nhận dữ liệu
@@ -110,7 +110,7 @@ namespace Agent
             }
         }
 
-        // Gửi tin nhắn tới master (Dùng Socket.SendAsync)
+        // Gửi tin nhắn tới master 
         public async Task Send(string mess)
         {
             if (!isConnect) return;
@@ -135,7 +135,20 @@ namespace Agent
             if (isListening)
             {
                 isListening = false;
-                OnDisconnected?.Invoke();
+               try
+                {
+                    if (clientSocket != null)
+                    {
+                        clientSocket.Shutdown(SocketShutdown.Both);
+                        clientSocket.Close();
+                        clientSocket.Dispose();
+                        clientSocket = null;
+                    }
+                }catch
+                {
+                    Console.WriteLine("[ConnectTCP] Socket closed/disposed.");
+                    OnDisconnected?.Invoke();
+                }
             }
         }
     }
