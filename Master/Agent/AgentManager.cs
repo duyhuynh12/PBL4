@@ -119,6 +119,30 @@ namespace Master.Agent
             }
         }
 
+        public int getCountIdle()
+        {
+            int count = 0;
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "SELECT COUNT(*) FROM Agents WHERE Status = 'Idle'";
+                count = Convert.ToInt32(command.ExecuteScalar());
+            }
+            return count;
+        }
+
+        public void SetAllBusyStatus()
+        {
+            using (var connection = new SqliteConnection(connectionString))
+            {
+                connection.Open();
+                var command = connection.CreateCommand();
+                command.CommandText = "UPDATE Agents SET Status = 'Busy' WHERE Status = 'Idle'";
+                command.ExecuteNonQuery();
+            }
+        }
+
         public void RemoveAgent(string ip, int port)
         {
             using (var connection = new SqliteConnection(connectionString))

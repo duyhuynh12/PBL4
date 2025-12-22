@@ -8,6 +8,7 @@ using Master.Agent;
 using Master.Tasks;
 using SQLitePCL;
 using System.Diagnostics;
+using System.Numerics;
 
 namespace Master
 {
@@ -19,7 +20,7 @@ namespace Master
         private DataTable dtAgents;
         private string selectedFilePath;
 
-        private int sum = 0;
+        private BigInteger sum = 0;
         private int totalNumber = 0; // Tổng số phần tử dùng tính Trung bình
         private string currentSentTaskType = "";
         private double[,] globalMatrixResult = null;
@@ -224,7 +225,10 @@ namespace Master
                         }
                         else
                         {
-                            if (int.TryParse(val, out int v)) sum += v;
+                            if (BigInteger.TryParse(val, out var v))
+                                sum += v;
+                            else
+                                listBox1.Items.Add($"[{ip}:{port}] -> Không parse được số: {val}");
                             listBox1.Items.Add($"[{ip}:{port}] -> {val}");
                         }
                         taskManager.CompleteTask(ip, port, val);
@@ -304,7 +308,6 @@ namespace Master
             currentSentTaskType = ccbOption.SelectedItem.ToString();
 
             int agentsCount = agentManager.getCountIdle();
-
             if (agentsCount > 0)
             {
                 executionTimer.Restart();
