@@ -91,8 +91,10 @@ namespace Agent
                     bool success = await tcp.Connect(_cachedIp, _cachedPort);
                     if (success)
                     {
+                        OnLog?.Invoke("Connect");
                         OnConnectionStatusChanged?.Invoke(true);
                         await sendmess("REGISTER");
+                        OnStatusUpdate.Invoke(AgentStatus.Idle);
                         // Bắt đầu vòng lặp Heartbeat
                         _ = Task.Run(HeartbeatLoop);
                     }
@@ -100,6 +102,7 @@ namespace Agent
                 else
                 {
                     OnLog?.Invoke("Không lấy được IP từ API.");
+                    OnStatusUpdate?.Invoke(AgentStatus.Reconnecting);
                 }
             }
             catch (Exception ex)
