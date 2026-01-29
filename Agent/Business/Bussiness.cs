@@ -51,7 +51,6 @@ namespace Agent
             OnStatusUpdate?.Invoke(AgentStatus.Idle);
         }
 
-        // --- CORE LOGIC: KẾT NỐI (Đã sửa lại hoàn toàn) ---
         public async Task<bool> ConnectMASTER()
         {
             // 1. Dọn dẹp socket cũ nếu có (Tránh lỗi Socket leak)
@@ -140,8 +139,8 @@ namespace Agent
         {
             try
             {
-                // Sửa điều kiện lặp: Chạy chừng nào chưa bật cờ Reconnect
-                // Thay vì chỉ dựa vào tcp.isConnect (vì nó có thể false trước khi event kịp bắn)
+                // Chạy chừng nào chưa bật cờ Reconnect
+               
                 while (!isReconnecting)
                 {
                     await Task.Delay(10000);
@@ -150,6 +149,7 @@ namespace Agent
                     if (tcp != null && tcp.isConnect)
                     {
                         await sendmess("HEARTBEAT");
+                        //OnLog?.Invoke("[Debug] Sent: HEARTBEAT");
                     }
                     else
                     {
@@ -202,7 +202,7 @@ namespace Agent
             }
             else
             {
-                // --- SỬA LOGIC TẠI ĐÂY ---
+                
 
                 // Nếu không gửi được tin VÀ chưa chạy Reconnect
                 if (!isReconnecting)
@@ -225,7 +225,7 @@ namespace Agent
 
             if (parts.Length == 3 && parts[0].Equals("task", StringComparison.OrdinalIgnoreCase))
             {
-                // ... (Phần xử lý Task giữ nguyên như cũ) ...
+                
                 try
                 {
                     string taskTypeStr = parts[1];
